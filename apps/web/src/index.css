@@ -1,0 +1,46 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* ---- Theme tokens (modelled on the College ERP / Velzon theme) ---- */
+:root {
+  --primary: 37 99 235; --secondary: 53 119 241; --success: 10 179 156; --info: 41 156 219; --warning: 247 184 75; --danger: 240 101 72;
+  --page: 243 243 249; --card: 255 255 255; --line: 233 235 236; --ink: 33 37 41; --heading: 73 80 87; --muted: 135 138 153;
+  --side-bg: 255 255 255; --side-ink: 106 113 135; --side-active-bg: 37 99 235; --side-gradient: none;
+  --topbar-bg: 255 255 255; --topbar-ink: 73 80 87;
+  --sidebar-w: 250px;
+}
+[data-theme-color='green'] { --primary: 10 179 156; --secondary: 41 156 219; }
+[data-theme-color='purple'] { --primary: 100 80 220; --secondary: 129 107 245; }
+[data-theme-color='blue'] { --primary: 53 119 241; --secondary: 37 99 235; }
+
+[data-layout-mode='dark'] {
+  --page: 26 29 33; --card: 41 46 50; --line: 50 56 62; --ink: 206 212 218; --heading: 206 212 218; --muted: 133 140 149;
+  --side-bg: 41 46 50; --side-ink: 171 178 186; --topbar-bg: 41 46 50; --topbar-ink: 206 212 218;
+}
+[data-sidebar='dark'] { --side-bg: 36 41 56; --side-ink: 171 185 214; }
+[data-sidebar='gradient'], [data-sidebar='gradient-2'] { --side-ink: 255 255 255; --side-active-bg: 255 255 255; }
+[data-sidebar='gradient'] { --side-bg: 37 99 235; --side-gradient: linear-gradient(to right, rgb(var(--primary)), rgb(var(--success))); }
+[data-sidebar='gradient-2'] { --side-bg: 41 156 219; --side-gradient: linear-gradient(to right, rgb(var(--info)), rgb(var(--secondary))); }
+[data-topbar='dark'] { --topbar-bg: 36 41 56; --topbar-ink: 220 226 240; }
+[data-sidebar-size='md'] { --sidebar-w: 180px; }
+[data-sidebar-size='sm'] { --sidebar-w: 70px; }
+
+html, body, #root { height: 100%; }
+body { @apply bg-page font-sans text-[13px] text-ink antialiased; }
+h1, h2, h3, h4, h5, h6 { @apply text-heading font-semibold; }
+
+@layer components {
+  .btn { @apply inline-flex items-center justify-center gap-1.5 rounded px-3 py-1.5 text-[13px] font-medium transition focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/50 disabled:cursor-not-allowed disabled:opacity-60; }
+  .btn-primary { @apply btn bg-primary text-white hover:brightness-95; }
+  .btn-soft { @apply btn bg-primary/10 text-primary hover:bg-primary hover:text-white; }
+  .btn-light { @apply btn border border-line bg-card text-ink hover:bg-page; }
+  .btn-danger { @apply btn bg-danger text-white hover:brightness-95; }
+  .btn-sm { @apply px-2 py-1 text-xs; }
+  .input { @apply w-full rounded border border-line bg-card px-3 py-1.5 text-[13px] text-ink placeholder:text-muted focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary/40 disabled:bg-page; }
+  .label { @apply mb-1 block text-xs font-medium text-heading; }
+  .card { @apply rounded-md bg-card shadow-card; }
+  .th { @apply whitespace-nowrap border-b border-line bg-page px-3 py-2 text-left text-xs font-semibold uppercase tracking-wide text-heading; }
+  .td { @apply border-b border-line px-3 py-2 align-middle; }
+  .badge { @apply inline-flex items-center rounded px-1.5 py-0.5 text-[11px] font-medium; }
+}

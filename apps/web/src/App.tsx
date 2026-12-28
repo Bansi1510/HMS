@@ -1,0 +1,72 @@
+import { lazy, Suspense } from 'react';
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { AuthProvider, useAuth } from './lib/auth';
+import { ThemeProvider } from './lib/theme';
+import { ToastProvider } from './components/ui/Toast';
+import { AppLayout } from './components/layout/AppLayout';
+import { Icon } from './components/ui/Icon';
+import { Skeleton } from './components/ui/Common';
+import Login from './pages/auth/Login';
+import NewOrganization from './pages/auth/NewOrganization';
+import Dashboard from './pages/Dashboard';
+
+const Roles = lazy(() => import('./pages/roles/Roles'));
+const AssignRights = lazy(() => import('./pages/roles/AssignRights'));
+const Catalogue = lazy(() => import('./pages/catalogue/Catalogue'));
+const MenuOrder = lazy(() => import('./pages/admin/MenuOrder'));
+const Branches = lazy(() => import('./pages/admin/Branches'));
+const Users = lazy(() => import('./pages/admin/Users'));
+const OrgProfile = lazy(() => import('./pages/admin/OrgProfile'));
+const Account = lazy(() => import('./pages/admin/Account'));
+const RbacAudit = lazy(() => import('./pages/admin/RbacAudit'));
+
+const qc = new QueryClient({ defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: false, staleTime: 30_000 } } });
+
+/** Route guard. The API is the real gatekeeper; this just avoids rendering screens the user can't use. */
+function Guard({ perm, children }: { perm: string; children: JSX.Element }) {
+  const { can } = useAuth();
+  if (!can(perm)) return <Forbidden />;
+  return children;
+}
+const Forbidden = () => (
+  <div className="card mx-auto mt-10 max-w-md p-10 text-center"><Icon name="lock" size={36} className="mx-auto mb-3 text-warning" /><h4>Access denied</h4><p className="mt-1 text-muted">You do not have permission to view this page. Ask an administrator to update your role.</p></div>
+);
+const NotFound = () => <div className="card mx-auto mt-10 max-w-md p-10 text-center"><h4>Page not found</h4></div>;
+const Splash = () => <div className="grid min-h-screen place-items-center"><div className="w-64"><Skeleton rows={3} /></div></div>;
+
+function Routing() {
+  const { status } = useAuth();
+  if (status === 'loading') return <Splash />;
+  if (status === 'anonymous') return <Routes><Route path="*" element={<Login />} /></Routes>;
+  if (status === 'no-org') return <Routes><Route path="*" element={<NewOrganization standalone />} /></Routes>;
+  return (
+    <Suspense fallback={<Splash />}>
+      <Routes>
+        <Route element={<AppLayout />}>
+          <Route index element={<Dashboard />} />
+          <Route path="dashboard" element={<Navigate to="/" replace />} />
+          <Route path="organizations/new" element={<NewOrganization />} />
+          <Route path="account" element={<Account />} />
+          <Route path="admin/roles" element={<Guard perm="role.view"><Roles /></Guard>} />
+          <Route path="admin/roles/:id/rights" element={<Guard perm="role.assign_permission"><AssignRights /></Guard>} />
+          <Route path="admin/permission-groups" element={<Guard perm="permission_group.view"><Catalogue key="g" initial="group" /></Guard>} />
+          <Route path="admin/permission-modules" element={<Guard perm="permission_module.view"><Catalogue key="m" initial="module" /></Guard>} />
+          <Route path="admin/permission-rights" element={<Guard perm="permission_right.view"><Catalogue key="r" initial="right" /></Guard>} />
+          <Route path="admin/user-roles" element={<Guard perm="user_role.view"><Users /></Guard>} />
+          <Route path="admin/users" element={<Guard perm="org_user.view"><Users /></Guard>} />
+          <Route path="admin/branches" element={<Guard perm="branch.view"><Branches /></Guard>} />
+          <Route path="admin/organization" element={<Guard perm="organization.view"><OrgProfile /></Guard>} />
+          <Route path="admin/menu-order" element={<Guard perm="menu_order.view"><MenuOrder /></Guard>} />
+          <Route path="admin/audit-logs" element={<Guard perm="role.view"><RbacAudit /></Guard>} />
+          <Route path="*" element={<NotFound />} />
+        </Route>
+      </Routes>
+    </Suspense>
+  );
+}
+export default function App() {
+  return (
+    <QueryClientProvider client={qc}><ThemeProvider><ToastProvider><AuthProvider><BrowserRouter><Routing /></BrowserRouter></AuthProvider></ToastProvider></ThemeProvider></QueryClientProvider>
+  );
+}
