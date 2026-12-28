@@ -19,3 +19,8 @@ Tenant (`/subscription`, requires token; allowed even when expired): `GET /plans
 Public: `POST /webhooks/razorpay` (header `X-Razorpay-Signature`, `X-Razorpay-Event-Id`).
 Platform (`/platform`, Super Admin realm; `support` is read-only): `GET|POST /plans`, `PATCH /plans/:id`, `PUT /plans/:id/features`, `GET /subscriptions`, `GET /organizations/:id/billing`, `POST /organizations/:id/subscription/extend`, `GET /invoices|/payments`, `GET /transactions|/webhook-events` (super admin), `GET /manual-payments`, `GET /manual-payments/:id/proof`, `POST /manual-payments/:id/approve|reject`, `POST /billing/run-lifecycle|reconcile`.
 Note: validation failures are 400; business-rule violations (plan limits exceeded on downgrade, wrong amount, invoice not payable) are 422.
+
+## Infrastructure endpoints (Phase 8)
+All under the tenant token; list endpoints return `{rows, meta}` and accept `page`, `limit`, `q` plus filters (`hostelId`, `buildingId`, `floorId`, `roomTypeId`, `roomId`, `status`).
+`/hostels` (GET, POST, GET `/overview`, GET|PATCH|DELETE `/:id`, PUT `/:id/facilities`) · `/buildings` · `/floors` · `/rooms` (+ POST `/bulk {floorId, roomTypeId, prefix?, from, to, pad?}`, GET `/:id` with beds, PUT `/:id/facilities`) · `/beds` (PATCH `status` only `available|maintenance`) · `/room-types` · `/facilities`.
+Permissions are `module.action` (e.g. `room.add`); a right held for a single hostel applies only to that hostel's data. Errors: 404 unknown/foreign id, 403 other hostel / plan limit (`PLAN_LIMIT_REACHED`), 409 duplicate code/number, 422 rule violation (capacity, children exist, bed in use).

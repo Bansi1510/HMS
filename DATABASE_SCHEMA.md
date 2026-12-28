@@ -75,3 +75,6 @@ users *─* organizations via organization_members · members *─* roles via us
 
 ## Phase 7 tables (billing)
 `plans` (G), `plan_features` (G; `kind` flag|limit, NULL int = unlimited), `organization_subscriptions` (T; one live row per org), `subscription_history` (T, immutable), `subscription_invoices` (T; guard trigger: only issued→paid/void, never deleted), `subscription_payments` (T), `manual_payment_requests` (T; unique `lower(reference)` unless rejected), `payment_transactions` (T, immutable ledger), `webhook_events` (P), `number_sequences` (P; `next_sequence()` for gap-free invoice numbers `HMS/<FY>/000001`), `file_assets` (T; Cloudinary public_id, authenticated delivery).
+
+## Phase 8 tables (infrastructure)
+`facilities`, `room_types` (org masters) · `hostels(branch_id→branches)` · `buildings(hostel)` · `floors(building, hostel; unique floor_no per building)` · `rooms(hostel, building, floor, room_type; unique room_no per hostel; capacity)` · `beds(hostel, room; status available|occupied|reserved|maintenance)` · `hostel_facilities`, `room_facilities` (M:N). All carry `organization_id` with composite FKs to their parents, RLS, `deleted_at`. Triggers: `beds_capacity_guard`, `beds_in_use_guard`.

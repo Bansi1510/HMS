@@ -8,6 +8,7 @@ const IMPLEMENTED_MODULES = new Set([
   'permission_group', 'permission_module', 'permission_right', 'role', 'user_role', 'menu_order',
   'organization', 'branch', 'org_user',
   'subscription', 'subscription_invoice', 'subscription_payment',
+  'hostel', 'building', 'floor', 'room_type', 'room', 'bed', 'facility',
 ]);
 const extra = new Set(); // for tests / dynamic registration
 

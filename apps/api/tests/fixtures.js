@@ -76,7 +76,7 @@ async function cleanup() {
     const guarded = ['rbac_audit_logs', 'audit_logs', 'subscription_history', 'payment_transactions', 'subscription_invoices'];
     for (const t of guarded) await c.query(`ALTER TABLE ${t} DISABLE TRIGGER USER`);
     await c.query("DELETE FROM webhook_events WHERE event_id LIKE 'test-%'");
-    for (const t of ['manual_payment_requests', 'payment_transactions', 'subscription_payments', 'subscription_history', 'subscription_invoices', 'organization_subscriptions', 'file_assets', 'rbac_audit_logs', 'audit_logs', 'user_roles', 'role_permissions', 'roles', 'permission_rights', 'permission_modules', 'permission_groups', 'menu_overrides', 'branches', 'organization_members'])
+    for (const t of ['manual_payment_requests', 'payment_transactions', 'subscription_payments', 'subscription_history', 'subscription_invoices', 'organization_subscriptions', 'file_assets', 'rbac_audit_logs', 'audit_logs', 'user_roles', 'role_permissions', 'roles', 'permission_rights', 'permission_modules', 'permission_groups', 'menu_overrides', 'room_facilities', 'hostel_facilities', 'beds', 'rooms', 'floors', 'buildings', 'hostels', 'room_types', 'facilities', 'branches', 'organization_members'])
       await c.query(`DELETE FROM ${t} WHERE organization_id = ANY($1::uuid[])`, [org]);
     await c.query('DELETE FROM user_sessions WHERE user_id = ANY($1::uuid[])', [usr]);
     await c.query('DELETE FROM organizations WHERE id = ANY($1::uuid[])', [org]);

@@ -20,3 +20,12 @@
   - Cloudinary: server-signed direct upload into the tenant's own folder, upload-result signature verified, authenticated delivery only.
   - Web: Subscription (plan & usage, plans, checkout, Razorpay window, manual form with proof, invoices with print, payments, history, 402 redirect); Platform → Billing (manual payment review, subscriptions + extend, plans, payments, invoices, operations) and dashboard revenue/subscription widgets.
   - Tests: 105 API tests (48 new billing tests) pass, web type-check + build + 4 tests pass.
+- Phase 8: hostel infrastructure.
+  - Schema (migration 09): `facilities`, `room_types`, `hostels` (per branch; boys/girls/coed), `buildings`, `floors`, `rooms`, `beds`, `hostel_facilities`, `room_facilities`. Tenant tables with RLS, composite FKs `(organization_id, id)`, soft delete, case-insensitive unique codes/numbers per parent. DB triggers: a room can never hold more live beds than its capacity (room row locked), beds in use cannot be soft-deleted, beds cannot be moved.
+  - API: `/hostels` (+ `/overview`, `/:id/facilities`), `/buildings`, `/floors`, `/rooms` (+ `/bulk`, `/:id/facilities`), `/beds`, `/room-types`, `/facilities`. Strict validation; deletes go leaf-first and are blocked while children/occupied beds exist; hostel type can't change while beds are occupied.
+  - Hostel-scoped RBAC: a role assigned for one hostel sees and edits only that hostel's data (lists filtered, writes 403 elsewhere); creating/moving hostels needs organization-wide rights.
+  - Plan limits `max_hostels` / `max_beds` enforced (bulk creation is all-or-nothing against the bed limit).
+  - `occupied`/`reserved` bed states are owned by allocation (Phase 10); the infrastructure API only toggles available ⇄ maintenance.
+  - Changes recorded in `audit_logs` with before/after.
+  - Web: Hostels (+ facilities), Buildings, Floors, Room Types, Rooms (+ bulk add), Beds (maintenance toggle), Facilities pages from one shared CRUD component.
+  - Tests: 20 new API tests.

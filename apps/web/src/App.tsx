@@ -21,6 +21,8 @@ const Users = lazy(() => import('./pages/admin/Users'));
 const OrgProfile = lazy(() => import('./pages/admin/OrgProfile'));
 const Account = lazy(() => import('./pages/admin/Account'));
 const Subscription = lazy(() => import('./pages/subscription/Subscription'));
+const Infra = (n: string) => lazy(() => import('./pages/infrastructure/Pages').then((m: any) => ({ default: m[n] })));
+const Hostels = Infra('Hostels'); const Buildings = Infra('Buildings'); const Floors = Infra('Floors'); const RoomTypes = Infra('RoomTypes'); const Rooms = Infra('Rooms'); const Beds = Infra('Beds'); const Facilities = Infra('Facilities');
 const RbacAudit = lazy(() => import('./pages/admin/RbacAudit'));
 
 const qc = new QueryClient({ defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: false, staleTime: 30_000 } } });
@@ -63,6 +65,13 @@ function Routing() {
           <Route path="subscription" element={<Guard perm="subscription.view"><Subscription /></Guard>} />
           <Route path="subscription/invoices" element={<Guard perm="subscription_invoice.view"><Subscription /></Guard>} />
           <Route path="subscription/payments" element={<Guard perm="subscription_payment.view"><Subscription /></Guard>} />
+          <Route path="hostels" element={<Guard perm="hostel.view"><Hostels /></Guard>} />
+          <Route path="buildings" element={<Guard perm="building.view"><Buildings /></Guard>} />
+          <Route path="floors" element={<Guard perm="floor.view"><Floors /></Guard>} />
+          <Route path="room-types" element={<Guard perm="room_type.view"><RoomTypes /></Guard>} />
+          <Route path="rooms" element={<Guard perm="room.view"><Rooms /></Guard>} />
+          <Route path="beds" element={<Guard perm="bed.view"><Beds /></Guard>} />
+          <Route path="facilities" element={<Guard perm="facility.view"><Facilities /></Guard>} />
           <Route path="admin/audit-logs" element={<Guard perm="role.view"><RbacAudit /></Guard>} />
           <Route path="*" element={<NotFound />} />
         </Route>
