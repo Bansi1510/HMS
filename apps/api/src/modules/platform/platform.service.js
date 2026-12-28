@@ -1,0 +1,58 @@
+const { platformDb } = require('../../db/platform');
+const { q, audit } = require('./platform.auth');
+const { notFound, unprocessable } = require('../../utils/errors');
+
+const maskMobile = (m) => (m ? m.slice(0, -4).replace(/\d/g, '*') + m.slice(-4) : m);
+
+async function dashboard() {
+  const [orgs] = await q(`SELECT count(*)::int total, count(*) FILTER (WHERE status='active')::int active, count(*) FILTER (WHERE status='suspended')::int suspended,
+    count(*) FILTER (WHERE status='pending')::int pending, count(*) FILTER (WHERE created_at > now() - interval '30 days')::int new_30d FROM organizations WHERE deleted_at IS NULL`);
+  const [u] = await q('SELECT count(*)::int total FROM users WHERE deleted_at IS NULL');
+  const [b] = await q('SELECT count(*)::int total FROM branches WHERE deleted_at IS NULL');
+  const recent = await q(`SELECT o.id, o.name, o.status, o.created_at, (SELECT count(*)::int FROM organization_members m WHERE m.organization_id = o.id AND m.status='active') AS members
+    FROM organizations o WHERE o.deleted_at IS NULL ORDER BY o.created_at DESC LIMIT 5`);
+  // Subscription/revenue widgets are added in Phase 7 once those tables exist.
+  return { organizations: orgs, users: u.total, branches: b.total, recentOrganizations: recent };
+}
+
+async function listOrganizations({ q: search, status, page = 1, limit = 20 }) {
+  const lim = Math.min(Math.max(Number(limit) || 20, 1), 100); const pg = Math.max(Number(page) || 1, 1);
+  const like = search ? `%${search}%` : null; const st = ['pending', 'active', 'suspended', 'closed'].includes(status) ? status : null;
+  const where = "o.deleted_at IS NULL AND (:like::text IS NULL OR o.name ILIKE :like OR o.slug ILIKE :like) AND (:st::text IS NULL OR o.status = :st)";
+  const rows = await q(`SELECT o.id, o.name, o.slug, o.status, o.city, o.created_at,
+      (SELECT count(*)::int FROM organization_members m WHERE m.organization_id=o.id AND m.status='active') AS members,
+      (SELECT count(*)::int FROM branches b WHERE b.organization_id=o.id AND b.deleted_at IS NULL) AS branches
+    FROM organizations o WHERE ${where} ORDER BY o.created_at DESC LIMIT :lim OFFSET :off`, { like, st, lim, off: (pg - 1) * lim });
+  const [{ count }] = await q(`SELECT count(*)::int count FROM organizations o WHERE ${where}`, { like, st });
+  return { rows, meta: { page: pg, limit: lim, total: count } };
+}
+
+/** Aggregates only: no student/finance/PII. Reading a tenant's detail is itself audited by the route. */
+async function organizationDetail(id) {
+  const [o] = await q(`SELECT o.id, o.name, o.slug, o.status, o.email, o.phone, o.city, o.state, o.timezone, o.currency, o.created_at,
+      u.name AS owner_name, u.mobile AS owner_mobile FROM organizations o LEFT JOIN users u ON u.id = o.owner_user_id WHERE o.id=:id AND o.deleted_at IS NULL`, { id });
+  if (!o) throw notFound('Organization not found');
+  const [c] = await q(`SELECT (SELECT count(*)::int FROM organization_members WHERE organization_id=:id AND status='active') members,
+      (SELECT count(*)::int FROM branches WHERE organization_id=:id AND deleted_at IS NULL) branches,
+      (SELECT count(*)::int FROM roles WHERE organization_id=:id AND is_active) roles`, { id });
+  const { owner_mobile, ...rest } = o;
+  return { ...rest, ownerMobile: maskMobile(owner_mobile), counts: c };
+}
+
+async function setOrganizationStatus(adminCtx, id, status, reason) {
+  const [o] = await q('SELECT id, status FROM organizations WHERE id=:id AND deleted_at IS NULL', { id });
+  if (!o) throw notFound('Organization not found');
+  if (o.status === status) throw unprocessable(`Organization is already ${status}`);
+  if (status === 'active' && !['suspended', 'pending'].includes(o.status)) throw unprocessable('Only suspended or pending organizations can be activated');
+  await platformDb.query('UPDATE organizations SET status=:status WHERE id=:id', { replacements: { status, id } });
+  await audit({ ...adminCtx, action: status === 'suspended' ? 'organization.suspend' : 'organization.activate', targetType: 'organization', targetId: id, organizationId: id, detail: { from: o.status, to: status, reason } });
+  return { id, status };
+}
+
+const listAudit = ({ organizationId, page = 1, limit = 50 }) => {
+  const lim = Math.min(Math.max(Number(limit) || 50, 1), 200);
+  return q(`SELECT l.id, l.action, l.target_type, l.target_id, l.organization_id, l.detail, l.ip, l.created_at, a.name AS admin_name
+    FROM platform_audit_logs l LEFT JOIN platform_admins a ON a.id = l.admin_id WHERE (:org::uuid IS NULL OR l.organization_id = :org)
+    ORDER BY l.created_at DESC LIMIT :lim OFFSET :off`, { org: organizationId || null, lim, off: (Math.max(Number(page) || 1, 1) - 1) * lim });
+};
+module.exports = { dashboard, listOrganizations, organizationDetail, setOrganizationStatus, listAudit };

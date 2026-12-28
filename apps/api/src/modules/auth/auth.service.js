@@ -79,25 +79,34 @@ async function listMemberships(userId) {
   });
 }
 
+/**
+ * Shared by tenant login and platform login. Locks the latest live OTP row so concurrent guesses are
+ * serialized and counted exactly. Returns { ok: true } or { err }. Failed attempts are persisted, so the
+ * caller must commit its transaction normally and raise the error afterwards.
+ */
+async function consumeOtp({ mobile, purpose, otp, transaction }) {
+  const [[rec]] = await sequelize.query(
+    `SELECT * FROM otp_requests WHERE mobile=:mobile AND purpose=:purpose AND consumed_at IS NULL AND invalidated_at IS NULL
+     ORDER BY created_at DESC LIMIT 1 FOR UPDATE`, { replacements: { mobile, purpose }, transaction });
+  if (!rec) return { err: 'no_otp' };
+  if (new Date(rec.expires_at) < new Date()) return { err: 'expired' };
+  if (rec.attempts >= rec.max_attempts) return { err: 'locked' };
+  if (!safeEq(rec.otp_hash, otpHash(mobile, purpose, otp))) {
+    await sequelize.query('UPDATE otp_requests SET attempts = attempts + 1 WHERE id=:id', { replacements: { id: rec.id }, transaction });
+    return { err: 'mismatch' };
+  }
+  await sequelize.query('UPDATE otp_requests SET consumed_at = now() WHERE id=:id', { replacements: { id: rec.id }, transaction });
+  return { ok: true };
+}
+
 async function verifyOtp({ mobile, otp, device = {}, ip, ua, purpose = 'login' }) {
   const fail = async (reason, status = 401, code = 'OTP_INVALID', msg = 'Invalid or expired OTP') => {
     await logLogin({ mobile, event: 'otp_verify', success: false, reason, ip, ua });
     throw new AppError(status, code, msg);
   };
   const user = await sequelize.transaction(async (transaction) => {
-    // Lock the latest live OTP row so concurrent guesses are serialized and counted exactly.
-    const [[rec]] = await sequelize.query(
-      `SELECT * FROM otp_requests WHERE mobile=:mobile AND purpose=:purpose AND consumed_at IS NULL AND invalidated_at IS NULL
-       ORDER BY created_at DESC LIMIT 1 FOR UPDATE`, { replacements: { mobile, purpose }, transaction });
-    if (!rec) return { err: 'no_otp' };
-    if (new Date(rec.expires_at) < new Date()) return { err: 'expired' };
-    if (rec.attempts >= rec.max_attempts) return { err: 'locked' };
-    const ok = safeEq(rec.otp_hash, otpHash(mobile, purpose, otp));
-    if (!ok) {
-      await sequelize.query('UPDATE otp_requests SET attempts = attempts + 1 WHERE id=:id', { replacements: { id: rec.id }, transaction });
-      return { err: 'mismatch' };
-    }
-    await sequelize.query('UPDATE otp_requests SET consumed_at = now() WHERE id=:id', { replacements: { id: rec.id }, transaction });
+    const chk = await consumeOtp({ mobile, purpose, otp, transaction });
+    if (chk.err) return chk;
     let u = await User.findOne({ where: { mobile }, transaction });
     if (!u) u = await User.create({ mobile }, { transaction });
     return { u };
@@ -187,4 +196,4 @@ async function assertSessionActive(sessionId, userId) {
     { replacements: { sessionId, userId } });
   return !!r;
 }
-module.exports = { requestOtp, verifyOtp, refresh, switchOrganization, revokeSession, revokeAll, listSessions, loginHistory, assertSessionActive, listMemberships, notFound, Op };
+module.exports = { consumeOtp, logLogin, sha256, safeEq, mask, requestOtp, verifyOtp, refresh, switchOrganization, revokeSession, revokeAll, listSessions, loginHistory, assertSessionActive, listMemberships, notFound, Op };

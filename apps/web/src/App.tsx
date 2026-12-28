@@ -1,5 +1,5 @@
 import { lazy, Suspense } from 'react';
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { AuthProvider, useAuth } from './lib/auth';
 import { ThemeProvider } from './lib/theme';
@@ -10,6 +10,7 @@ import { Skeleton } from './components/ui/Common';
 import Login from './pages/auth/Login';
 import NewOrganization from './pages/auth/NewOrganization';
 import Dashboard from './pages/Dashboard';
+const PlatformApp = lazy(() => import('./pages/platform/PlatformApp'));
 
 const Roles = lazy(() => import('./pages/roles/Roles'));
 const AssignRights = lazy(() => import('./pages/roles/AssignRights'));
@@ -65,8 +66,14 @@ function Routing() {
     </Suspense>
   );
 }
+/** Two separate realms: /platform/* (Super Admin, own session) vs everything else (tenant app, AuthProvider). */
+function Realm() {
+  const { pathname } = useLocation();
+  if (pathname === '/platform' || pathname.startsWith('/platform/')) return <Suspense fallback={<Splash />}><PlatformApp /></Suspense>;
+  return <AuthProvider><Routing /></AuthProvider>;
+}
 export default function App() {
   return (
-    <QueryClientProvider client={qc}><ThemeProvider><ToastProvider><AuthProvider><BrowserRouter><Routing /></BrowserRouter></AuthProvider></ToastProvider></ThemeProvider></QueryClientProvider>
+    <QueryClientProvider client={qc}><ThemeProvider><ToastProvider><BrowserRouter><Realm /></BrowserRouter></ToastProvider></ThemeProvider></QueryClientProvider>
   );
 }

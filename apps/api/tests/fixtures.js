@@ -7,7 +7,7 @@ const { withTenant } = require('../src/db/tenant');
 const { signAccess } = require('../src/services/tokenService');
 const { provisionSystemRoles } = require('../src/modules/rbac/rbac.provision');
 
-const created = { orgs: [], users: [] };
+const created = { orgs: [], users: [], admins: [] };
 const mobile = () => '+9160' + String(Math.floor(Math.random() * 1e8)).padStart(8, '0');
 
 async function addUser(orgId, { type = 'staff', roleCode = null, name = 'U' } = {}) {
@@ -42,12 +42,25 @@ async function createOrg(label = 'T') {
   return { id, owner: o };
 }
 
+async function createAdmin(role = 'super_admin') {
+  const m = '+9162' + String(Math.floor(Math.random() * 1e8)).padStart(8, '0');
+  const c = new Client({ connectionString: process.env.MIGRATION_DATABASE_URL }); await c.connect();
+  const { rows: [a] } = await c.query('INSERT INTO platform_admins (mobile, name, role) VALUES ($1,$2,$3) RETURNING id', [m, 'Test ' + role, role]);
+  await c.end(); created.admins.push(a.id);
+  return { id: a.id, mobile: m };
+}
 async function cleanup() {
-  if (!created.orgs.length && !created.users.length) return;
+  if (!created.orgs.length && !created.users.length && !created.admins.length) return;
   const c = new Client({ connectionString: process.env.MIGRATION_DATABASE_URL });
   await c.connect();
   try {
     await c.query('BEGIN');
+    const adm = created.admins;
+    await c.query('ALTER TABLE platform_audit_logs DISABLE TRIGGER USER');
+    await c.query('DELETE FROM platform_audit_logs WHERE admin_id = ANY($1::uuid[]) OR organization_id = ANY($2::uuid[])', [adm, created.orgs]);
+    await c.query('ALTER TABLE platform_audit_logs ENABLE TRIGGER USER');
+    await c.query('DELETE FROM platform_admin_sessions WHERE admin_id = ANY($1::uuid[])', [adm]);
+    await c.query('DELETE FROM platform_admins WHERE id = ANY($1::uuid[])', [adm]);
     const org = created.orgs; const usr = created.users;
     for (const t of ['rbac_audit_logs', 'audit_logs']) await c.query(`ALTER TABLE ${t} DISABLE TRIGGER USER`);
     for (const t of ['rbac_audit_logs', 'audit_logs', 'user_roles', 'role_permissions', 'roles', 'permission_rights', 'permission_modules', 'permission_groups', 'menu_overrides', 'branches', 'organization_members'])
@@ -58,7 +71,7 @@ async function cleanup() {
     for (const t of ['rbac_audit_logs', 'audit_logs']) await c.query(`ALTER TABLE ${t} ENABLE TRIGGER USER`);
     await c.query('COMMIT');
   } catch (e) { await c.query('ROLLBACK'); throw e; } finally { await c.end(); }
-  created.orgs.length = 0; created.users.length = 0;
+  created.orgs.length = 0; created.users.length = 0; created.admins.length = 0;
 }
 /** A logged-in user with NO organization yet (for registration tests). */
 async function loneUser() {
@@ -71,4 +84,4 @@ async function loneUser() {
 }
 const trackOrg = (id) => created.orgs.push(id);
 const trackUser = (id) => created.users.push(id);
-module.exports = { createOrg, addUser, cleanup, loneUser, trackOrg, trackUser };
+module.exports = { createOrg, addUser, cleanup, loneUser, trackOrg, trackUser, createAdmin };

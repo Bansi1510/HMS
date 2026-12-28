@@ -8,7 +8,7 @@ Legend: [ ] pending, [~] in progress, [x] done & verified.
 - [x] Phase 3 — Tenancy & security: tenant context, RLS helper, middleware, error/response, rate limits, audit infra; cross-tenant test harness
 - [x] Phase 4 — OTP auth, sessions, devices, login history
 - [x] Phase 5 — Dynamic RBAC + registry + dynamic sidebar
-- [~] Phase 6 — Organizations & branches: DONE (registration, profile, branches, members, menu order, web shell with College-ERP-style RBAC UI + theme). PENDING: Super Admin realm (platform_admins, platform DB role, platform audit)
+- [x] Phase 6 — Organizations, branches, members, menu order, web shell, Super Admin realm (platform_admins, hms_platform role, audited suspend/activate, platform console UI)
 - [ ] Phase 7 — Plans, subscriptions, Razorpay + manual payments, invoices, expiry jobs
 - [ ] Phase 8 — Hostels, buildings, floors, room types, rooms, beds, facilities
 - [ ] Phase 9 — Students, guardians, documents (Cloudinary), admission

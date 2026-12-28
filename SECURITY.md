@@ -27,3 +27,9 @@ Neon PITR + scheduled logical dumps to private storage; quarterly restore drill 
 - Web stores access/refresh tokens in `localStorage` (simple, XSS-exposed). Planned hardening: httpOnly SameSite refresh cookie + CSRF token. Mobile uses secure storage.
 - `devOtp` is returned by `/auth/otp/request` only when `NODE_ENV=development` and `SMS_PROVIDER=console`; never in test/production.
 - Test suite runs against the live Neon DB with committed fixtures cleaned via the owner role. Move to a dedicated Neon branch before real data exists.
+
+## Super Admin realm
+- Separate identity table, JWT secret + audience, sessions, and DB role (`hms_platform`: BYPASSRLS but SELECT-only on tenant tables; may UPDATE only `organizations.status`). Tenant tokens fail on `/platform/*` and vice-versa (tested).
+- `hms_app` has no privileges on `platform_*` tables (tested).
+- No public sign-up: admins are created by an operator with `node scripts/createPlatformAdmin.js`.
+- Every view of a tenant and every suspend/activate is written to the append-only `platform_audit_logs` (suspend/activate require a reason). Tenant detail exposes aggregates only, never student/finance data.

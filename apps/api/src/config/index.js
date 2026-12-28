@@ -12,6 +12,7 @@ module.exports = {
   isProd: env === 'production',
   port: Number(process.env.PORT || 4000),
   databaseUrl: process.env.DATABASE_URL,
+  platformDatabaseUrl: process.env.PLATFORM_DATABASE_URL,
   migrationDatabaseUrl: process.env.MIGRATION_DATABASE_URL || process.env.DATABASE_URL,
   redisUrl: process.env.REDIS_URL || '',
   jwt: {
