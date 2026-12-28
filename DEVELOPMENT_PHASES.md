@@ -1,0 +1,28 @@
+# Development Phases
+
+Legend: [ ] pending, [~] in progress, [x] done & verified.
+
+- [x] **Phase 0** — Analysis & architecture
+- [x] Phase 1 — Monorepo, tooling (eslint, prettier, jest/vitest, husky, env handling)
+- [x] Phase 2 — Neon + Sequelize foundation, DB roles, base migrations, migration runner
+- [x] Phase 3 — Tenancy & security: tenant context, RLS helper, middleware, error/response, rate limits, audit infra; cross-tenant test harness
+- [x] Phase 4 — OTP auth, sessions, devices, login history
+- [x] Phase 5 — Dynamic RBAC + registry + dynamic sidebar
+- [~] Phase 6 — Organizations & branches: DONE (registration, profile, branches, members, menu order, web shell with College-ERP-style RBAC UI + theme). PENDING: Super Admin realm (platform_admins, platform DB role, platform audit)
+- [ ] Phase 7 — Plans, subscriptions, Razorpay + manual payments, invoices, expiry jobs
+- [ ] Phase 8 — Hostels, buildings, floors, room types, rooms, beds, facilities
+- [ ] Phase 9 — Students, guardians, documents (Cloudinary), admission
+- [ ] Phase 10 — Allocation, transfer, check-in/out, vacate, deposits
+- [ ] Phase 11 — Fees, invoices, payments, allocations, refunds, fines, expenses, ledger, receipts
+- [ ] Phase 12 — Attendance & leave
+- [ ] Phase 13 — Mess & visitors
+- [ ] Phase 14 — Staff & payroll
+- [ ] Phase 15 — Complaints & maintenance
+- [ ] Phase 16 — Inventory & assets
+- [ ] Phase 17 — Notifications & announcements
+- [ ] Phase 18 — Reports & dashboards
+- [ ] Phase 19 — React Native app
+- [ ] Phase 20 — Security audit & full test pass
+- [ ] Phase 21 — Deployment & final docs
+
+Web UI for each module ships with its phase (not deferred), as the spec forbids dummy screens. Each phase ends with the report format from the master instructions.
