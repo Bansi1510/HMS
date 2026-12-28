@@ -35,6 +35,8 @@ export async function api<T = any>(path: string, opts: { method?: string; body?:
     res = await call(s);
   }
   const json = await res.json().catch(() => null);
+  // A lapsed subscription is enforced by the API; send the user where they can fix it.
+  if (res.status === 402 && String(json?.error?.code).startsWith('SUBSCRIPTION_') && !location.pathname.startsWith('/subscription')) location.assign('/subscription');
   if (!res.ok) throw new ApiError(res.status, json?.error?.code || 'ERROR', json?.error?.message || 'Request failed', json?.error?.details);
   return json?.data as T;
 }

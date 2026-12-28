@@ -73,3 +73,9 @@ Vite SPA, React Router with permission-aware route guards, TanStack Query for da
 | Plan-limit races | Check inside tx with org row lock |
 | Scope size (≈150 tables) | Strict phase gating, shared base model/repository generators |
 | Minor/PII data compliance | Encrypt sensitive fields (ID numbers) at column level, masking, retention policy, audit of reads of sensitive docs |
+
+## 6a. Subscriptions as built (Phase 7)
+- `tenantContext` loads the latest subscription + plan features on every request, computes `effectiveStatus` (no cron dependency) and applies the gate: `trialing/active` full; `past_due` read-only; `expired/cancelled` only `/subscription/*` and `/rbac/me`. Responses: 402 `SUBSCRIPTION_PAST_DUE|EXPIRED`.
+- `permissionService` intersects RBAC grants with the plan's allowed groups; the cache key includes plan id + `plans.updated_at`.
+- Money-affecting code lives in `modules/billing/{billing.core,payments.platform}.js` and runs through an executor bound to one transaction; tenant requests use `hms_app` (RLS), settlement uses `hms_platform`.
+- `scripts/runBilling.js` is the scheduler entry point (lifecycle + Razorpay reconcile); until BullMQ arrives (Phase 18) run it from cron every ~15 min. Correctness does not depend on it.

@@ -6,6 +6,8 @@ const { provisionSystemRoles } = require('../rbac/rbac.provision');
 const { audit } = require('../rbac/rbac.catalogue.service');
 const roles = require('../rbac/rbac.roles.service');
 const { conflict, notFound, unprocessable, badRequest } = require('../../utils/errors');
+const billing = require('../billing/billing.core');
+const plans = require('../billing/plan.service');
 const plain = (r) => (r ? r.get({ plain: true }) : r);
 
 const slugify = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60) || 'org';
@@ -25,6 +27,7 @@ async function registerOrganization(userId, d) {
     const provisioned = await provisionSystemRoles(ctx);
     await UserRole.create({ organizationId: id, membershipId: member.id, roleId: provisioned.organization_owner.id, assignedBy: userId }, { transaction: t });
     await sequelize.query('INSERT INTO branches (organization_id, code, name, created_by) VALUES (:org,:code,:name,:u)', { replacements: { org: id, code: 'MAIN', name: 'Main Branch', u: userId }, transaction: t });
+    await billing.startTrial(billing.executor(sequelize, t), id, userId);
     await audit(ctx, 'register_organization', 'organization', id, null, { name: d.name });
     return { organization: plain(org), membershipId: member.id };
   });
@@ -54,6 +57,7 @@ async function listBranches(ctx, { q, page = 1, limit = 20 }) {
   return { rows, meta: { page: Math.max(Number(page) || 1, 1), limit: lim, total: count } };
 }
 async function createBranch(ctx, d) {
+  await plans.assertWithinLimit(ctx, 'max_branches', 1);
   try {
     const [r] = await sequelize.query(
       `INSERT INTO branches (organization_id, code, name, address, city, state, pincode, phone, email, created_by) VALUES (:org,:code,:name,:address,:city,:state,:pincode,:phone,:email,:u) RETURNING ${BR}`,
@@ -100,6 +104,7 @@ async function addMember(ctx, actor, d) {
   if (!user) user = await User.create({ mobile: d.mobile, name: d.name, email: d.email }, { transaction: ctx.transaction });
   let m = await OrganizationMember.findOne({ where: { organizationId: ctx.organizationId, userId: user.id }, transaction: ctx.transaction });
   if (m && m.status === 'active') throw conflict('This person is already a member');
+  await plans.assertWithinLimit(ctx, 'max_users', 1);
   if (m) await m.update({ status: 'active', memberType: d.memberType }, { transaction: ctx.transaction });
   else m = await OrganizationMember.create({ organizationId: ctx.organizationId, userId: user.id, memberType: d.memberType }, { transaction: ctx.transaction });
   await audit(ctx, 'add_member', 'organization_member', m.id, null, { mobile: d.mobile.slice(0, -4).replace(/\d/g, '*') + d.mobile.slice(-4), memberType: d.memberType });

@@ -20,6 +20,7 @@ const Branches = lazy(() => import('./pages/admin/Branches'));
 const Users = lazy(() => import('./pages/admin/Users'));
 const OrgProfile = lazy(() => import('./pages/admin/OrgProfile'));
 const Account = lazy(() => import('./pages/admin/Account'));
+const Subscription = lazy(() => import('./pages/subscription/Subscription'));
 const RbacAudit = lazy(() => import('./pages/admin/RbacAudit'));
 
 const qc = new QueryClient({ defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: false, staleTime: 30_000 } } });
@@ -59,6 +60,9 @@ function Routing() {
           <Route path="admin/branches" element={<Guard perm="branch.view"><Branches /></Guard>} />
           <Route path="admin/organization" element={<Guard perm="organization.view"><OrgProfile /></Guard>} />
           <Route path="admin/menu-order" element={<Guard perm="menu_order.view"><MenuOrder /></Guard>} />
+          <Route path="subscription" element={<Guard perm="subscription.view"><Subscription /></Guard>} />
+          <Route path="subscription/invoices" element={<Guard perm="subscription_invoice.view"><Subscription /></Guard>} />
+          <Route path="subscription/payments" element={<Guard perm="subscription_payment.view"><Subscription /></Guard>} />
           <Route path="admin/audit-logs" element={<Guard perm="role.view"><RbacAudit /></Guard>} />
           <Route path="*" element={<NotFound />} />
         </Route>

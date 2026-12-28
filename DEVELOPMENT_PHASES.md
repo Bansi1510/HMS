@@ -9,7 +9,7 @@ Legend: [ ] pending, [~] in progress, [x] done & verified.
 - [x] Phase 4 — OTP auth, sessions, devices, login history
 - [x] Phase 5 — Dynamic RBAC + registry + dynamic sidebar
 - [x] Phase 6 — Organizations, branches, members, menu order, web shell, Super Admin realm (platform_admins, hms_platform role, audited suspend/activate, platform console UI)
-- [ ] Phase 7 — Plans, subscriptions, Razorpay + manual payments, invoices, expiry jobs
+- [x] Phase 7 — Plans, subscriptions, Razorpay + manual payments, invoices, expiry jobs, plan gating & limits, Cloudinary proof upload, Super Admin billing console
 - [ ] Phase 8 — Hostels, buildings, floors, room types, rooms, beds, facilities
 - [ ] Phase 9 — Students, guardians, documents (Cloudinary), admission
 - [ ] Phase 10 — Allocation, transfer, check-in/out, vacate, deposits

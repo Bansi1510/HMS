@@ -87,3 +87,12 @@ const allKeys = () => GROUPS.flatMap((g) => g.modules.flatMap((x) => x.actions.m
 const moduleActions = (code) => GROUPS.flatMap((g) => g.modules).find((x) => x.code === code)?.actions || null;
 
 module.exports = { GROUPS, STD, RESERVED_PREFIXES, allKeys, moduleActions };
+
+// ---- plan gating helpers (used by API + web) ----
+// Groups every plan includes. All other groups need a `group.<code>` flag on the plan (default deny).
+const ALWAYS_ON_GROUPS = ['administration', 'subscription', 'infrastructure', 'students', 'allocation', 'finance', 'attendance', 'reports'];
+const groupOfModule = (moduleCode) => GROUPS.find((g) => g.modules.some((x) => x.code === moduleCode))?.code || null;
+const LIMIT_KEYS = ['max_branches', 'max_hostels', 'max_beds', 'max_students', 'max_staff', 'max_users', 'storage_mb'];
+module.exports.ALWAYS_ON_GROUPS = ALWAYS_ON_GROUPS;
+module.exports.groupOfModule = groupOfModule;
+module.exports.LIMIT_KEYS = LIMIT_KEYS;

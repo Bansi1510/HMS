@@ -11,8 +11,12 @@ async function dashboard() {
   const [b] = await q('SELECT count(*)::int total FROM branches WHERE deleted_at IS NULL');
   const recent = await q(`SELECT o.id, o.name, o.status, o.created_at, (SELECT count(*)::int FROM organization_members m WHERE m.organization_id = o.id AND m.status='active') AS members
     FROM organizations o WHERE o.deleted_at IS NULL ORDER BY o.created_at DESC LIMIT 5`);
-  // Subscription/revenue widgets are added in Phase 7 once those tables exist.
-  return { organizations: orgs, users: u.total, branches: b.total, recentOrganizations: recent };
+  const [subs] = await q(`SELECT count(*)::int total, count(*) FILTER (WHERE status='trialing' AND trial_ends_at > now())::int trialing, count(*) FILTER (WHERE status='active' AND current_period_end > now())::int active,
+    count(*) FILTER (WHERE status IN ('expired','cancelled') OR (status='trialing' AND trial_ends_at <= now()))::int lapsed, count(*) FILTER (WHERE status='past_due')::int past_due FROM organization_subscriptions`);
+  const [rev] = await q(`SELECT COALESCE(sum(amount),0)::numeric(14,2) AS total, COALESCE(sum(amount) FILTER (WHERE paid_at > date_trunc('month', now())),0)::numeric(14,2) AS this_month FROM subscription_payments WHERE status='succeeded'`);
+  const [pending] = await q("SELECT count(*)::int n FROM manual_payment_requests WHERE status='pending'");
+  const transactions = await q(`SELECT sp.id, o.name AS organization_name, sp.method, sp.amount, sp.paid_at FROM subscription_payments sp JOIN organizations o ON o.id=sp.organization_id WHERE sp.status='succeeded' ORDER BY sp.paid_at DESC LIMIT 5`);
+  return { organizations: orgs, users: u.total, branches: b.total, recentOrganizations: recent, subscriptions: subs, revenue: rev, pendingManualPayments: pending.n, recentTransactions: transactions };
 }
 
 async function listOrganizations({ q: search, status, page = 1, limit = 20 }) {

@@ -44,3 +44,9 @@ h1, h2, h3, h4, h5, h6 { @apply text-heading font-semibold; }
   .td { @apply border-b border-line px-3 py-2 align-middle; }
   .badge { @apply inline-flex items-center rounded px-1.5 py-0.5 text-[11px] font-medium; }
 }
+
+@media print {
+  body * { visibility: hidden; }
+  #invoice-print, #invoice-print * { visibility: visible; }
+  #invoice-print { position: absolute; inset: 0; padding: 24px; }
+}

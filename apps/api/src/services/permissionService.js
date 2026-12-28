@@ -3,7 +3,7 @@
 // bumping a version (role/assignment change) invalidates instantly without cache scans.
 const { QueryTypes } = require('sequelize');
 const { sequelize } = require('../db/models');
-const { isRegistered, listRegistered, isReserved } = require('@hms/shared');
+const { isRegistered, listRegistered, isReserved, groupOfModule } = require('@hms/shared');
 
 const TTL_MS = 5 * 60 * 1000;
 const MAX = 5000;
@@ -25,7 +25,7 @@ class PermissionSet {
   anyKeys() { const all = new Set(this.orgWide); for (const s of this.byHostel.values()) s.forEach((k) => all.add(k)); return all; }
 }
 
-async function loadFromDb(ctx, membershipId) {
+async function loadFromDb(ctx, membershipId, allowedGroups) {
   const rows = await sequelize.query(
     `SELECT ro.is_protected, ro.grants_all, ur.hostel_id, (m.code || '.' || r.action) AS key
        FROM user_roles ur
@@ -41,6 +41,8 @@ async function loadFromDb(ctx, membershipId) {
   const orgWide = new Set(); const byHostel = new Map(); let isOwner = false;
   const add = (hostelId, key) => {
     if (!isRegistered(key) || isReserved(key)) return;
+    // Plan gating: a module whose group isn't part of the org's plan grants nothing, whatever the role says.
+    if (allowedGroups && !allowedGroups.has(groupOfModule(key.slice(0, key.lastIndexOf('.'))))) return;
     if (!hostelId) orgWide.add(key);
     else { if (!byHostel.has(hostelId)) byHostel.set(hostelId, new Set()); byHostel.get(hostelId).add(key); }
   };
@@ -54,10 +56,10 @@ async function loadFromDb(ctx, membershipId) {
 
 /** tenant = req.tenant ({organizationId, userId, membershipId, orgVersion, memberVersion}); ctx = withTenant ctx. */
 async function getPermissions(tenant, ctx) {
-  const k = `${tenant.organizationId}:${tenant.membershipId}:${tenant.orgVersion}:${tenant.memberVersion}`;
+  const k = `${tenant.organizationId}:${tenant.membershipId}:${tenant.orgVersion}:${tenant.memberVersion}:${tenant.planKey || ''}`;
   const hit = cache.get(k);
   if (hit && hit.exp > Date.now()) return hit.set;
-  const set = await loadFromDb(ctx, tenant.membershipId);
+  const set = await loadFromDb(ctx, tenant.membershipId, tenant.allowedGroups);
   if (cache.size >= MAX) cache.delete(cache.keys().next().value);
   cache.set(k, { set, exp: Date.now() + TTL_MS });
   return set;

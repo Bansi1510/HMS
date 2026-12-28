@@ -7,6 +7,7 @@ const DEFAULT_ACTIONS = ['view', 'add', 'edit', 'delete', 'export', 'print', 'ap
 const IMPLEMENTED_MODULES = new Set([
   'permission_group', 'permission_module', 'permission_right', 'role', 'user_role', 'menu_order',
   'organization', 'branch', 'org_user',
+  'subscription', 'subscription_invoice', 'subscription_payment',
 ]);
 const extra = new Set(); // for tests / dynamic registration
 

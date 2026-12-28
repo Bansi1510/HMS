@@ -33,3 +33,12 @@ Neon PITR + scheduled logical dumps to private storage; quarterly restore drill 
 - `hms_app` has no privileges on `platform_*` tables (tested).
 - No public sign-up: admins are created by an operator with `node scripts/createPlatformAdmin.js`.
 - Every view of a tenant and every suspend/activate is written to the append-only `platform_audit_logs` (suspend/activate require a reason). Tenant detail exposes aggregates only, never student/finance data.
+
+## Billing (Phase 7)
+- **A tenant can never mark money as paid.** `hms_app` has no UPDATE on invoices/payments status columns, RLS only lets it INSERT rows in their initial state (`issued`, `created`, `pending_verification`, `trialing`) and ledger/history rows of its own kind. Verified by tests that attempt each forgery.
+- **Settlement happens only on `hms_platform`**: signed Razorpay webhook or Super Admin manual approval.
+- **Webhook**: HMAC-SHA256 over the raw body, constant-time compare, replay-safe (`webhook_events` unique key + idempotent `applyPaidInvoice`), amount and currency checked against OUR invoice, failures return 5xx so Razorpay retries.
+- **Amounts** come from the invoice row, never the client; money is NUMERIC in Postgres and `decimal.js` in Node.
+- **Manual payments**: reference is globally unique (case-insensitive), the amount must equal the invoice total, proof is optional only while uploads are unconfigured.
+- **Files**: uploads are signed server-side for the tenant's own folder, stored as `authenticated`, registration verifies Cloudinary's signature and folder ownership; viewing needs a Super Admin and issues a 5-minute link that is audited.
+- **Known gaps**: Razorpay/Cloudinary integrations are verified with mocks and signature vectors only — no live-gateway test has been run; seed prices/tax are placeholders.

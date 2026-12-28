@@ -72,3 +72,6 @@ users *─* organizations via organization_members · members *─* roles via us
 
 ## Scale notes
 ~150 tables. Partition candidates later: `student_attendance`, `financial_transactions`, `audit_logs`, `notification_deliveries` by month. Keep JSONB only for gateway payloads, settings and audit diffs.
+
+## Phase 7 tables (billing)
+`plans` (G), `plan_features` (G; `kind` flag|limit, NULL int = unlimited), `organization_subscriptions` (T; one live row per org), `subscription_history` (T, immutable), `subscription_invoices` (T; guard trigger: only issued→paid/void, never deleted), `subscription_payments` (T), `manual_payment_requests` (T; unique `lower(reference)` unless rejected), `payment_transactions` (T, immutable ledger), `webhook_events` (P), `number_sequences` (P; `next_sequence()` for gap-free invoice numbers `HMS/<FY>/000001`), `file_assets` (T; Cloudinary public_id, authenticated delivery).
