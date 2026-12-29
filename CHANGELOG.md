@@ -29,3 +29,11 @@
   - Changes recorded in `audit_logs` with before/after.
   - Web: Hostels (+ facilities), Buildings, Floors, Room Types, Rooms (+ bulk add), Beds (maintenance toggle), Facilities pages from one shared CRUD component.
   - Tests: 20 new API tests.
+- Phase 9: students.
+  - Schema (migration 10): `students` (per-org admission numbers `ADM/<FY>/00001`, unique live mobile, hostel nullable until allocated), append-only `student_status_history`, `guardians`, `student_guardians` (exactly one primary per student, enforced by a partial unique index), `student_admissions` (submitted → approved → admitted, or rejected/cancelled), `student_documents` (Cloudinary `file_assets`). RLS, composite FKs, soft delete.
+  - API: `/students` (+ status, guardians), `/guardians`, `/admissions` (+ approve/reject/cancel/admit), `/student-documents` (+ signature, verify/reject, signed view link). Admit creates the student and the guardian in one transaction under a row lock (concurrent admits create exactly one student). Status changes and rejections need a reason. Active students cannot be deleted; verified documents cannot be deleted.
+  - Hostel-scoped RBAC like Phase 8; students/applications with no hostel are organization-wide only. Plan limit `max_students` (alumni don't count).
+  - Documents: server-signed direct upload into the tenant's `student_document` folder, signature + folder verified on registration, authenticated delivery, every file view is audited.
+  - Shared `modules/common/tenantSql.js` (tenant SQL helpers) and `modules/files/files.service.js`; Phase 8 service now uses the shared helpers.
+  - Web: Students (list/search/filter/add/edit) + student detail (profile, guardians, documents, status history), Admissions with approve/reject/cancel/admit, Guardians, Student Documents review queue.
+  - Tests: 23 new API tests.

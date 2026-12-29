@@ -78,3 +78,6 @@ users *─* organizations via organization_members · members *─* roles via us
 
 ## Phase 8 tables (infrastructure)
 `facilities`, `room_types` (org masters) · `hostels(branch_id→branches)` · `buildings(hostel)` · `floors(building, hostel; unique floor_no per building)` · `rooms(hostel, building, floor, room_type; unique room_no per hostel; capacity)` · `beds(hostel, room; status available|occupied|reserved|maintenance)` · `hostel_facilities`, `room_facilities` (M:N). All carry `organization_id` with composite FKs to their parents, RLS, `deleted_at`. Triggers: `beds_capacity_guard`, `beds_in_use_guard`.
+
+## Phase 9 tables (students)
+`students(admission_no unique per org, hostel_id nullable, status active|inactive|blocked|alumni, admission_id)` · `student_status_history` (append-only) · `guardians` · `student_guardians(relation, is_primary [one per student], is_emergency)` · `student_admissions(application_no, status, decided_*, student_id)` · `student_documents(doc_type, file_id→file_assets, status pending|verified|rejected, verified_by)`. Education details live on the student row (institution, course, year); emergency contacts are guardians flagged `is_emergency`.

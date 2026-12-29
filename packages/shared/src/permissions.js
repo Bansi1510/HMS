@@ -9,6 +9,7 @@ const IMPLEMENTED_MODULES = new Set([
   'organization', 'branch', 'org_user',
   'subscription', 'subscription_invoice', 'subscription_payment',
   'hostel', 'building', 'floor', 'room_type', 'room', 'bed', 'facility',
+  'student', 'student_admission', 'guardian', 'student_document',
 ]);
 const extra = new Set(); // for tests / dynamic registration
 

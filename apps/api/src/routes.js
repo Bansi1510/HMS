@@ -7,4 +7,5 @@ module.exports = (v1) => {
   // Super Admin realm: separate token audience/secret + DB role. Tenant tokens never work here.
   v1.use('/platform', require('./modules/platform/platform.routes'));
   v1.use(require('./modules/infrastructure/infra.routes')); // hostel infrastructure (paths declared inside)
+  v1.use(require('./modules/students/students.routes')); // students, guardians, admissions, documents
 };

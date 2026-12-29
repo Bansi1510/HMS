@@ -42,3 +42,9 @@ Neon PITR + scheduled logical dumps to private storage; quarterly restore drill 
 - **Manual payments**: reference is globally unique (case-insensitive), the amount must equal the invoice total, proof is optional only while uploads are unconfigured.
 - **Files**: uploads are signed server-side for the tenant's own folder, stored as `authenticated`, registration verifies Cloudinary's signature and folder ownership; viewing needs a Super Admin and issues a 5-minute link that is audited.
 - **Known gaps**: Razorpay/Cloudinary integrations are verified with mocks and signature vectors only — no live-gateway test has been run; seed prices/tax are placeholders.
+
+## Student data (Phase 9)
+- Student, guardian and document access is hostel-scoped and enforced in the service layer per record; unassigned records need organization-wide rights.
+- Identity documents are stored as Cloudinary `authenticated` assets inside a per-tenant folder, reachable only through 5-minute signed links; each link issuance is written to the audit log. No Aadhaar/ID numbers are stored in the database — only the document file.
+- Phone numbers are never logged; audit diffs for guardians record the name only.
+- Known gaps: no virus scanning of uploads; the live Cloudinary flow has not been exercised (tested with signature vectors and mocks).

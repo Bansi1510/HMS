@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, qs } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
@@ -9,7 +9,7 @@ import { Icon } from '../../components/ui/Icon';
 
 export type Opt = { value: string; label: string };
 export interface FieldDef {
-  key: string; label: string; type?: 'text' | 'number' | 'select' | 'textarea'; required?: boolean; hint?: string;
+  key: string; label: string; type?: 'text' | 'number' | 'select' | 'textarea' | 'date'; required?: boolean; hint?: string;
   options?: Opt[]; remote?: { path: string; label: (r: any) => string; filter?: (r: any, form: Record<string, any>) => boolean }; createOnly?: boolean; min?: number; max?: number; step?: string;
 }
 export interface Column { label: string; render: (r: any) => ReactNode; right?: boolean }
@@ -40,7 +40,7 @@ export function FieldInput({ f, form, setForm }: { f: FieldDef; form: Record<str
       {f.remote ? <RemoteSelect f={f} form={form} set={set} />
         : f.type === 'select' ? <select className="input" value={form[f.key] ?? ''} onChange={(e) => set(e.target.value)}>{f.options!.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}</select>
         : f.type === 'textarea' ? <textarea className="input" rows={2} value={form[f.key] ?? ''} onChange={(e) => set(e.target.value)} />
-        : <input className="input" type={f.type === 'number' ? 'number' : 'text'} min={f.min} max={f.max} step={f.step} value={form[f.key] ?? ''} onChange={(e) => set(e.target.value)} />}
+        : <input className="input" type={f.type === 'number' ? 'number' : f.type === 'date' ? 'date' : 'text'} min={f.min} max={f.max} step={f.step} value={form[f.key] ?? ''} onChange={(e) => set(e.target.value)} />}
       {f.hint && <span className="mt-1 block text-xs text-muted">{f.hint}</span>}
     </Field>
   );
@@ -52,6 +52,7 @@ export default function Resource(p: ResourceProps) {
   const key = ['res', p.path, page, search, flt];
   const q = useQuery({ queryKey: key, queryFn: () => api<{ rows: any[]; meta: any }>(`${p.path}${qs({ page, limit: 10, q: search, ...flt })}`), placeholderData: (x) => x });
   const refresh = () => { void qc.invalidateQueries({ queryKey: ['res', p.path] }); void qc.invalidateQueries({ queryKey: ['opts'] }); };
+  useEffect(() => { const f = () => refresh(); window.addEventListener('res-refresh', f); return () => window.removeEventListener('res-refresh', f); });
   const [form, setForm] = useState<any>(null); const [row, setRow] = useState<any>(null); const [v, setV] = useState<Record<string, any>>(p.blank); const [del, setDel] = useState<any>(null);
   const open = (r: any | 'new') => { setRow(r); setForm(true); setV(r === 'new' ? p.blank : p.toForm(r)); };
   const isNew = row === 'new';

@@ -23,6 +23,10 @@ const Account = lazy(() => import('./pages/admin/Account'));
 const Subscription = lazy(() => import('./pages/subscription/Subscription'));
 const Infra = (n: string) => lazy(() => import('./pages/infrastructure/Pages').then((m: any) => ({ default: m[n] })));
 const Hostels = Infra('Hostels'); const Buildings = Infra('Buildings'); const Floors = Infra('Floors'); const RoomTypes = Infra('RoomTypes'); const Rooms = Infra('Rooms'); const Beds = Infra('Beds'); const Facilities = Infra('Facilities');
+const St = (n: string) => lazy(() => import('./pages/students/Students').then((m: any) => ({ default: m[n] })));
+const Students = St('Students'); const Guardians = St('Guardians'); const Admissions = St('Admissions');
+const StudentDetail = lazy(() => import('./pages/students/StudentDetail'));
+const StudentDocuments = lazy(() => import('./pages/students/StudentDetail').then((m) => ({ default: m.StudentDocuments })));
 const RbacAudit = lazy(() => import('./pages/admin/RbacAudit'));
 
 const qc = new QueryClient({ defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: false, staleTime: 30_000 } } });
@@ -72,6 +76,11 @@ function Routing() {
           <Route path="rooms" element={<Guard perm="room.view"><Rooms /></Guard>} />
           <Route path="beds" element={<Guard perm="bed.view"><Beds /></Guard>} />
           <Route path="facilities" element={<Guard perm="facility.view"><Facilities /></Guard>} />
+          <Route path="students" element={<Guard perm="student.view"><Students /></Guard>} />
+          <Route path="students/:id" element={<Guard perm="student.view"><StudentDetail /></Guard>} />
+          <Route path="guardians" element={<Guard perm="guardian.view"><Guardians /></Guard>} />
+          <Route path="admissions" element={<Guard perm="student_admission.view"><Admissions /></Guard>} />
+          <Route path="student-documents" element={<Guard perm="student_document.view"><StudentDocuments /></Guard>} />
           <Route path="admin/audit-logs" element={<Guard perm="role.view"><RbacAudit /></Guard>} />
           <Route path="*" element={<NotFound />} />
         </Route>
