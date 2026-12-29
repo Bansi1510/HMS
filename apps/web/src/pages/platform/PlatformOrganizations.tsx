@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { papi } from '../../lib/platformApi';
 import { qs } from '../../lib/api';
 import { usePlatform } from './PlatformApp';
+import { EnterOrganization } from './EnterOrganization';
 import { useToast } from '../../components/ui/Toast';
 import { Modal } from '../../components/ui/Modal';
 import { Badge, Empty, ErrorState, Field, PageHeader, Pagination, Skeleton, errMsg } from '../../components/ui/Common';
@@ -29,7 +30,7 @@ export default function PlatformOrganizations() {
         <Grid label="Organizations" rows={q.data.rows} columns={[
           { key: 'name', title: 'Organization', minWidth: 170, render: (o: any) => <span className="font-medium text-heading">{o.name}</span> }, { key: 'city', title: 'City' }, { key: 'members', title: 'Members', dataType: 'number', align: 'right' }, { key: 'branches', title: 'Branches', dataType: 'number', align: 'right' },
           { key: 'status', title: 'Status', render: (o: any) => <Badge tone={tone(o.status)}>{o.status}</Badge> }, { key: 'created_at', title: 'Registered', render: (o: any) => new Date(o.created_at).toLocaleDateString() },
-          { key: '_actions', title: '', sortable: false, fixed: 'right', width: 90, align: 'right', render: (o: any) => <button className="btn-soft btn-sm" onClick={() => setSel(o.id)}>View</button> }]} />
+          { key: '_actions', title: '', sortable: false, fixed: 'right', width: 150, align: 'right', render: (o: any) => <div className="flex justify-end gap-1"><button className="btn-light btn-sm" onClick={() => setSel(o.id)}>View</button>{o.status === 'active' && <EnterOrganization id={o.id} name={o.name} />}</div> }]} />
         <Pagination page={q.data.meta.page} limit={q.data.meta.limit} total={q.data.meta.total} onPage={setPage} /></>)}
     </div>
     <Modal open={!!sel} onClose={() => setSel(null)} title="Organization details" footer={<>

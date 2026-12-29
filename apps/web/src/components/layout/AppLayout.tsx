@@ -3,12 +3,14 @@ import { Outlet } from 'react-router-dom';
 import { Sidebar } from './Sidebar';
 import { Topbar } from './Topbar';
 import { Customizer } from './Customizer';
+import { SupportBanner } from './SupportBanner';
 
 export function AppLayout() {
   const [mobile, setMobile] = useState(false);
   const [custom, setCustom] = useState(false);
   return (
     <div className="min-h-full">
+      <SupportBanner />
       <Sidebar mobileOpen={mobile} closeMobile={() => setMobile(false)} />
       <Topbar onMobileMenu={() => setMobile(true)} onCustomizer={() => setCustom(true)} />
       <main className="min-h-screen px-4 pb-16 pt-[88px] transition-[margin] lg:ml-[var(--sidebar-w)] lg:px-6">

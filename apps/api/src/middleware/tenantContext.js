@@ -49,7 +49,7 @@ module.exports = async function tenantContext(req, _res, next) {
     gate(req, status);
     const full = FULL.has(status) || status === 'past_due';
     req.tenant = {
-      organizationId: a.organizationId, userId: a.userId, membershipId: info.m.id, memberType: info.m.memberType,
+      organizationId: a.organizationId, userId: a.userId, impersonatedBy: a.impersonatedBy || null, membershipId: info.m.id, memberType: info.m.memberType,
       orgVersion: info.org.authzVersion, memberVersion: info.m.authzVersion,
       subscription: { status, planId: info.sub?.plan_id || null },
       // Plan decides which feature groups exist for this org; when lapsed only the subscription area remains.

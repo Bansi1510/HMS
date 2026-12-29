@@ -54,3 +54,6 @@ Double-booking is prevented at three layers: row locks in the service, partial u
 
 ## Platform admin password login
 Password comes from an env var when set (never argv/history), stored only as a salted scrypt hash, verified in constant time (dummy hash for unknown numbers), rate-limited, locked after 5 failures. `super_admin` already has every platform right; there is deliberately no bypass of tenant RBAC.
+
+## Support sessions (Super Admin enters an organization)
+Only `super_admin` (not `support`), only for an active organization with an active owner, and only with a recorded reason. The token is a normal tenant token for that one organization (so row-level security still confines it to that tenant), lasts 2 hours, cannot be refreshed, and the session row records the admin. Both audit trails capture the admin identity. Suspending an organization or the owner, or revoking the session, ends access immediately because every request re-checks the session and organization.

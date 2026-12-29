@@ -3,6 +3,7 @@ import { Grid } from '../../components/ui/Grid';
 import { useQuery } from '@tanstack/react-query';
 import { papi } from '../../lib/platformApi';
 import { qs } from '../../lib/api';
+import { EnterOrganization } from './EnterOrganization';
 import { Badge, Empty, ErrorState, PageHeader, Pagination, Skeleton } from '../../components/ui/Common';
 
 const date = (d: string) => new Date(d).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
@@ -25,7 +26,8 @@ export default function PlatformHostels() {
           { key: 'type', title: 'Type', render: (h: any) => <span className="capitalize">{h.type}</span> }, { key: 'status', title: 'Status', render: (h: any) => <Badge tone={h.status === 'active' ? 'success' : 'muted'}>{h.status}</Badge> },
           { key: 'total_beds', title: 'Beds', align: 'right', dataType: 'number', render: (h: any) => <>{h.total_beds}<div className="text-xs text-muted">{h.available} free</div></> },
           { key: 'occupied', title: 'Occupancy', minWidth: 140, render: (h: any) => { const usable = h.total_beds - h.maintenance; const p = usable ? Math.round(((h.occupied + h.reserved) / usable) * 100) : 0; return <><div className="h-2 overflow-hidden rounded-full bg-page"><div className="h-full rounded-full bg-primary" style={{ width: `${p}%` }} /></div><span className="text-xs text-muted">{p}%</span></>; } },
-          { key: 'created_at', title: 'Created', render: (h: any) => date(h.created_at) }]} />
+          { key: 'created_at', title: 'Created', render: (h: any) => date(h.created_at) },
+          { key: '_actions', title: '', sortable: false, fixed: 'right', width: 90, align: 'right', render: (h: any) => (h.organization_status === 'active' ? <EnterOrganization id={h.organization_id} name={h.organization_name} /> : null) }]} />
         <Pagination page={q.data.meta.page} limit={q.data.meta.limit} total={q.data.meta.total} onPage={setPage} /></>)}
     </div>
     <p className="mt-3 text-xs text-muted">Read-only overview. Bed counts only — no student or financial data is shown here.</p>

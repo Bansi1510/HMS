@@ -19,11 +19,11 @@ async function applyContext(t, { organizationId, userId }) {
  * Run fn(ctx) inside a transaction bound to one organization.
  * ctx = { organizationId, userId, transaction }. Repositories require this ctx.
  */
-function withTenant({ organizationId, userId }, fn) {
+function withTenant({ organizationId, userId, impersonatedBy }, fn) {
   if (!organizationId) throw new Error('withTenant requires organizationId');
   return sequelize.transaction(async (transaction) => {
     await applyContext(transaction, { organizationId, userId });
-    return fn({ organizationId, userId, transaction });
+    return fn({ organizationId, userId, impersonatedBy: impersonatedBy || null, transaction });
   });
 }
 

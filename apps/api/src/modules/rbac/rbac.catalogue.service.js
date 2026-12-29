@@ -4,7 +4,7 @@ const { isRegistered, isReserved, RESERVED_PREFIXES } = require('@hms/shared');
 const { notFound, badRequest, conflict, unprocessable } = require('../../utils/errors');
 
 const audit = (ctx, action, entity, entityId, before, after) =>
-  RbacAuditLog.create({ organizationId: ctx.organizationId, actorUserId: ctx.userId, action, entity, entityId, before, after }, { transaction: ctx.transaction });
+  RbacAuditLog.create({ organizationId: ctx.organizationId, actorUserId: ctx.userId, action, entity, entityId, before, after: ctx.impersonatedBy ? { ...(after || {}), impersonatedBy: ctx.impersonatedBy } : after }, { transaction: ctx.transaction });
 
 const KINDS = {
   group: { model: PermissionGroup, name: 'Group' },

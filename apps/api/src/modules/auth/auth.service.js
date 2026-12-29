@@ -191,9 +191,9 @@ async function loginHistory(userId, limit = 50) {
 /** Used by authenticate(): is the session still alive and the user active? */
 async function assertSessionActive(sessionId, userId) {
   const [[r]] = await sequelize.query(
-    `SELECT 1 ok FROM user_sessions s JOIN users u ON u.id = s.user_id
+    `SELECT s.impersonated_by FROM user_sessions s JOIN users u ON u.id = s.user_id
       WHERE s.id=:sessionId AND s.user_id=:userId AND s.revoked_at IS NULL AND s.refresh_expires_at > now() AND u.status='active' AND u.deleted_at IS NULL`,
     { replacements: { sessionId, userId } });
-  return !!r;
+  return r ? { impersonatedBy: r.impersonated_by || null } : null;
 }
 module.exports = { consumeOtp, logLogin, sha256, safeEq, mask, requestOtp, verifyOtp, refresh, switchOrganization, revokeSession, revokeAll, listSessions, loginHistory, assertSessionActive, listMemberships, notFound, Op };

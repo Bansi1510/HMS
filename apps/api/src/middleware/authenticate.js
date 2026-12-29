@@ -9,8 +9,9 @@ module.exports = async function authenticate(req, _res, next) {
     let p;
     try { p = verifyAccess(token); } catch { throw unauthorized('Invalid or expired token'); }
     // Revoked/expired session or blocked user => reject immediately (logout takes effect at once).
-    if (!(await authService.assertSessionActive(p.sid, p.sub))) throw unauthorized('Session ended');
-    req.auth = { userId: p.sub, organizationId: p.oid, sessionId: p.sid, authzVersion: p.av };
+    const live = await authService.assertSessionActive(p.sid, p.sub);
+    if (!live) throw unauthorized('Session ended');
+    req.auth = { userId: p.sub, organizationId: p.oid, sessionId: p.sid, authzVersion: p.av, impersonatedBy: live.impersonatedBy };
     next();
   } catch (e) { next(e); }
 };

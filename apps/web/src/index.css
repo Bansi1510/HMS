@@ -50,3 +50,8 @@ h1, h2, h3, h4, h5, h6 { @apply text-heading font-semibold; }
   #invoice-print, #invoice-print * { visibility: visible; }
   #invoice-print { position: absolute; inset: 0; padding: 24px; }
 }
+
+/* Support session banner (Super Admin inside a tenant) pushes the fixed chrome down by its height. */
+html[data-support] aside, html[data-support] header.fixed { top: 32px; }
+html[data-support] aside { height: calc(100% - 32px); }
+html[data-support] main { padding-top: 120px; }

@@ -34,6 +34,8 @@ router.get('/organizations/:id', validate(z.object({ id: uuid }), 'params'), asy
 }));
 const reason = z.object({ reason: z.string().trim().min(5).max(300) }).strict();
 const setStatus = (status) => asyncHandler(async (req, res) => ok(res, await svc.setOrganizationStatus({ adminId: req.platform.adminId, ip: req.ip, requestId: req.id }, req.params.id, status, req.body.reason)));
+router.post('/organizations/:id/enter', validate(z.object({ id: uuid }), 'params'), pa.requireSuperAdmin, validate(reason), asyncHandler(async (req, res) =>
+  ok(res, await svc.enterOrganization({ adminId: req.platform.adminId, ip: req.ip, requestId: req.id }, req.params.id, req.body.reason))));
 router.post('/organizations/:id/suspend', validate(z.object({ id: uuid }), 'params'), pa.requireSuperAdmin, validate(reason), setStatus('suspended'));
 router.post('/organizations/:id/activate', validate(z.object({ id: uuid }), 'params'), pa.requireSuperAdmin, validate(reason), setStatus('active'));
 router.use(require('./platform.billing'));

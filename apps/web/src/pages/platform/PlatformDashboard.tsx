@@ -4,12 +4,23 @@ import { Link } from 'react-router-dom';
 import { papi } from '../../lib/platformApi';
 import { Badge, ErrorState, PageHeader, Skeleton } from '../../components/ui/Common';
 import { Icon } from '../../components/ui/Icon';
+import { EnterOrganization } from './EnterOrganization';
 import { Bars, Card, COLORS, Donut, Kpi, Meter, Trend, pctTone } from '../../components/ui/Charts';
 
 const inr = (v: string | number) => new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(Number(v));
 const day = (d: string) => new Date(d).toLocaleDateString('en-IN', { day: '2-digit', month: 'short' });
 const daysLeft = (d: string) => Math.max(0, Math.ceil((new Date(d).getTime() - Date.now()) / 86400000));
 const PLAN = [COLORS.primary, COLORS.success, COLORS.info, COLORS.warning, COLORS.danger];
+
+function RegisteredHostels() {
+  const q = useQuery({ queryKey: ['p-hostels-top'], queryFn: () => papi<any>('/hostels?limit=8') });
+  return (<Card title="Registered hostels" className="mb-4" right={<Link className="text-xs text-primary" to="/platform/hostels">View all{q.data ? ` (${q.data.meta.total})` : ''}</Link>}>
+    {q.isLoading ? <Skeleton rows={3} /> : q.isError ? <ErrorState error={q.error} retry={() => void q.refetch()} /> : !q.data.rows.length ? <p className="text-muted">No hostels registered yet.</p> :
+      <ul className="divide-y divide-line">{q.data.rows.map((h: any) => { const usable = h.total_beds - h.maintenance; const p = usable ? Math.round(((h.occupied + h.reserved) / usable) * 100) : 0; return (
+        <li key={h.id} className="flex flex-wrap items-center gap-3 py-2"><span className="min-w-0 flex-1"><b className="text-heading">{h.name}</b> <Badge tone="muted">{h.type}</Badge><br /><span className="text-xs text-muted">{h.organization_name} · {h.total_beds} beds · {p}% occupied</span></span>
+          <div className="w-28"><Meter pct={p} color={pctTone(p)} /></div>{h.organization_status === 'active' && <EnterOrganization id={h.organization_id} name={h.organization_name} />}</li>); })}</ul>}
+  </Card>);
+}
 
 export default function PlatformDashboard() {
   const q = useQuery({ queryKey: ['p-dash'], queryFn: () => papi<any>('/dashboard'), refetchInterval: 60_000 });
@@ -33,6 +44,7 @@ export default function PlatformDashboard() {
     </div>
     <Card title="Needs attention" className="mb-4"><ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">{attention.map((a) => (
       <li key={a.t}><Link to={a.to} className="flex items-center gap-3 rounded border border-line p-3 hover:bg-page"><Badge tone={a.n ? (a.tone as any) : 'muted'}>{a.n}</Badge><span className="text-sm">{a.t}</span></Link></li>))}</ul></Card>
+    <RegisteredHostels />
     <div className="mb-4 grid gap-4 xl:grid-cols-3">
       <Card title="Revenue · last 6 months"><Trend color={COLORS.success} data={d.revenueTrend.map((r: any) => ({ label: r.label, v: Number(r.amount) }))} format={inr} /></Card>
       <Card title="New organizations · last 6 months"><Bars series={['Registrations']} data={d.signups.map((s: any) => ({ label: s.label, a: s.n }))} /></Card>

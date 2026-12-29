@@ -1,6 +1,11 @@
 const { platformDb } = require('../../db/platform');
 const { q, audit } = require('./platform.auth');
+const crypto = require('crypto');
+const { signAccess } = require('../../services/tokenService');
+const { sha256 } = require('../auth/auth.service');
 const { notFound, unprocessable } = require('../../utils/errors');
+
+const SUPPORT_SESSION_MS = 2 * 3600 * 1000; // hard cap; cannot be refreshed
 
 const maskMobile = (m) => (m ? m.slice(0, -4).replace(/\d/g, '*') + m.slice(-4) : m);
 
@@ -99,4 +104,30 @@ async function listHostels({ q: search, organizationId, type, status, page = 1, 
     FROM hostels h JOIN organizations o ON o.id = h.organization_id WHERE ${where}`, r);
   return { rows, meta: { page: pg, limit: lim, total: t.hostels }, summary: { hostels: t.hostels, organizations: t.organizations, beds: t.beds } };
 }
-module.exports = { dashboard, listHostels, listOrganizations, organizationDetail, setOrganizationStatus, listAudit };
+/**
+ * Super Admin opens an organization as its owner ("support session"). Time-boxed (2h, not refreshable), needs a reason,
+ * is recorded in the platform audit log, and every change made inside is stamped with the admin in the tenant audit log.
+ */
+async function enterOrganization({ adminId, ip, requestId }, orgId, reason) {
+  const [o] = await q(`SELECT o.id, o.name, o.status, ow.user_id owner_user_id, ow.authz_version, ow.user_status
+    FROM organizations o LEFT JOIN LATERAL (
+      SELECT m.user_id, u.authz_version, u.status user_status FROM organization_members m JOIN users u ON u.id = m.user_id AND u.deleted_at IS NULL
+      WHERE m.organization_id = o.id AND m.member_type = 'owner' AND m.status = 'active' AND u.status = 'active' ORDER BY m.created_at LIMIT 1) ow ON true
+    WHERE o.id=:id AND o.deleted_at IS NULL`, { id: orgId });
+  if (!o) throw notFound('Organization not found');
+  if (o.status !== 'active') throw unprocessable('Only an active organization can be entered');
+  if (!o.owner_user_id) throw unprocessable('This organization has no active owner account');
+  const sid = crypto.randomUUID();
+  const exp = new Date(Date.now() + SUPPORT_SESSION_MS);
+  await platformDb.query(
+    `INSERT INTO user_sessions (id, user_id, organization_id, refresh_hash, refresh_expires_at, device_name, platform, ip, impersonated_by)
+     VALUES (:sid,:uid,:oid,:hash,:exp,'Support session','platform',:ip,:aid)`,
+    { replacements: { sid, uid: o.owner_user_id, oid: o.id, hash: sha256(crypto.randomBytes(32).toString('hex')), exp, ip: ip || null, aid: adminId } });
+  await audit({ adminId, action: 'organization.enter', targetType: 'organization', targetId: o.id, organizationId: o.id, detail: { reason, sessionId: sid, expiresAt: exp }, ip, requestId });
+  return {
+    organization: { id: o.id, name: o.name }, expiresAt: exp,
+    accessToken: signAccess({ userId: o.owner_user_id, organizationId: o.id, sessionId: sid, authzVersion: o.authz_version, expiresIn: '2h' }),
+    refreshToken: 'support-session', // deliberately unusable: the session ends at expiry
+  };
+}
+module.exports = { enterOrganization, dashboard, listHostels, listOrganizations, organizationDetail, setOrganizationStatus, listAudit };
