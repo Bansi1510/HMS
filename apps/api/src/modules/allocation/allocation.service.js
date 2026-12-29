@@ -1,74 +1,103 @@
-// Phase 10: bed allocation (reserve → check-in → vacate / transfer) and security deposits.
+// Bed allocation (reserve → check-in → vacate / transfer) and security deposits. Sequelize models only.
 // Invariants (also enforced by the database): one live allocation per bed and per student; bed.status mirrors the allocation
 // (reserved|occupied); closed allocations never change; deposit ledger rows are append-only.
+const { Op, fn, literal, QueryTypes } = require('sequelize');
+const { sequelize, Student, Bed, Room, RoomType, Hostel, BedAllocation, RoomTransfer, SecurityDeposit, DepositTransaction } = require('../../db/models');
 const { D, str } = require('../billing/money');
 const { financialYear } = require('../billing/periods');
 const { notFound, unprocessable, forbidden, conflict } = require('../../utils/errors');
-const { sel, run, one, countOf, page, like, unique, audit, scopeOf, needHostel } = require('../common/tenantSql');
+const { page, like, unique, audit, scopeOf, needHostel } = require('../common/tenantSql');
+const { clean, inScope } = require('../common/query');
 
+const LIVE = ['reserved', 'active'];
 const today = () => new Date().toISOString().slice(0, 10);
-const LIVE = "('reserved','active')";
+const t = (ctx) => ({ transaction: ctx.transaction });
+const lockRow = (ctx) => ({ transaction: ctx.transaction, lock: ctx.transaction.LOCK.UPDATE });
 /** Row access: a record with a hostel needs the right for that hostel; one without needs the org-wide right. */
 const needRow = (perms, key, hostelId) => { if (hostelId) needHostel(perms, key, hostelId); else if (!perms.can(key)) throw forbidden('Organization-wide permission is required for unassigned students'); };
-const nextNo = async (ctx, scope, prefix) => { const { n } = await one(ctx, 'SELECT next_sequence(:o::uuid, :scope, :fy) AS n', { scope, fy: financialYear() }); return `${prefix}/${financialYear()}/${String(n).padStart(5, '0')}`; };
+const nextNo = async (ctx, scope, prefix) => {
+  const [{ n }] = await sequelize.query('SELECT next_sequence(:o::uuid, :scope, :fy) AS n', { replacements: { o: ctx.organizationId, scope, fy: financialYear() }, type: QueryTypes.SELECT, transaction: ctx.transaction });
+  return `${prefix}/${financialYear()}/${String(n).padStart(5, '0')}`;
+};
 
 // =============== allocations ===============
-const AC = `a.id, a.student_id, s.full_name AS student_name, s.admission_no, s.gender AS student_gender, a.bed_id, b.bed_no, a.room_id, r.room_no, a.hostel_id, h.name AS hostel_name,
-  a.status, a.start_date::text AS start_date, a.end_date::text AS end_date, a.check_in_at, a.check_out_at, a.rent, a.note, a.end_reason, a.transferred_from_id, a.created_at`;
-const aFrom = `bed_allocations a JOIN students s ON s.organization_id=a.organization_id AND s.id=a.student_id JOIN beds b ON b.organization_id=a.organization_id AND b.id=a.bed_id
-  JOIN rooms r ON r.organization_id=a.organization_id AND r.id=a.room_id JOIN hostels h ON h.organization_id=a.organization_id AND h.id=a.hostel_id`;
-const allocRow = (ctx, id) => one(ctx, `SELECT ${AC} FROM ${aFrom} WHERE a.organization_id=:o AND a.id=:id`, { id });
+const ALLOC_INCLUDE = [
+  { model: Student, as: 'student', attributes: ['fullName', 'admissionNo', 'gender'], paranoid: false },
+  { model: Bed, as: 'bed', attributes: ['bedNo'], paranoid: false }, { model: Room, as: 'room', attributes: ['roomNo'], paranoid: false },
+  { model: Hostel, as: 'hostel', attributes: ['name'], paranoid: false },
+];
+const allocDto = (a) => ({
+  id: a.id, student_id: a.studentId, student_name: a.student?.fullName, admission_no: a.student?.admissionNo, student_gender: a.student?.gender,
+  bed_id: a.bedId, bed_no: a.bed?.bedNo, room_id: a.roomId, room_no: a.room?.roomNo, hostel_id: a.hostelId, hostel_name: a.hostel?.name,
+  status: a.status, start_date: a.startDate, end_date: a.endDate, check_in_at: a.checkInAt, check_out_at: a.checkOutAt, rent: a.rent, note: a.note,
+  end_reason: a.endReason, transferred_from_id: a.transferredFromId, created_at: a.created_at,
+});
+const allocRow = async (ctx, id) => { const a = await BedAllocation.findOne({ where: { id, organizationId: ctx.organizationId }, include: ALLOC_INCLUDE, ...t(ctx) }); return a && allocDto(a); };
 async function mustAlloc(ctx, id) { const a = await allocRow(ctx, id); if (!a) throw notFound('Allocation not found'); return a; }
+const lockAlloc = async (ctx, id) => BedAllocation.findOne({ where: { id, organizationId: ctx.organizationId }, ...lockRow(ctx) });
 
 async function listAllocations(ctx, perms, q) {
-  const ids = scopeOf(perms, 'allocation.view'); const { limit, off, page: p } = page(q); const l = like(q.q);
-  const where = `a.organization_id=:o AND (:ids::uuid[] IS NULL OR a.hostel_id = ANY(:ids::uuid[])) AND (:hostel::uuid IS NULL OR a.hostel_id=:hostel) AND (:student::uuid IS NULL OR a.student_id=:student)
-    AND (:room::uuid IS NULL OR a.room_id=:room) AND (:status::text IS NULL OR a.status=:status) AND (:l::text IS NULL OR s.full_name ILIKE :l OR s.admission_no ILIKE :l)`;
-  const r = { ids, hostel: q.hostelId || null, student: q.studentId || null, room: q.roomId || null, status: ['reserved', 'active', 'ended', 'cancelled'].includes(q.status) ? q.status : null, l, limit, off };
-  return { rows: await sel(ctx, `SELECT ${AC} FROM ${aFrom} WHERE ${where} ORDER BY a.created_at DESC LIMIT :limit OFFSET :off`, r),
-    meta: { page: p, limit, total: await countOf(ctx, `SELECT count(*)::int n FROM ${aFrom} WHERE ${where}`, r) } };
+  const { limit, off, page: p } = page(q); const l = like(q.q);
+  const where = clean({
+    organizationId: ctx.organizationId, hostelId: q.hostelId || undefined, studentId: q.studentId || undefined, roomId: q.roomId || undefined,
+    status: ['reserved', 'active', 'ended', 'cancelled'].includes(q.status) ? q.status : undefined,
+  });
+  const ids = scopeOf(perms, 'allocation.view');
+  if (ids) where.hostelId = q.hostelId ? { [Op.and]: [{ [Op.eq]: q.hostelId }, inScope(ids)] } : inScope(ids);
+  const include = ALLOC_INCLUDE.map((i) => (i.as === 'student' && l ? { ...i, required: true, where: { [Op.or]: [{ fullName: { [Op.iLike]: l } }, { admissionNo: { [Op.iLike]: l } }] } } : i));
+  const { rows, count } = await BedAllocation.findAndCountAll({ where, include, order: [['created_at', 'DESC']], limit, offset: off, ...t(ctx) });
+  return { rows: rows.map(allocDto), meta: { page: p, limit, total: count } };
 }
 async function getAllocation(ctx, perms, id) { const a = await mustAlloc(ctx, id); needHostel(perms, 'allocation.view', a.hostel_id); return a; }
 
 /** Lock a bed and load everything needed to decide whether it can take a student. */
 async function lockBed(ctx, bedId) {
-  const b = await one(ctx, `SELECT b.id, b.bed_no, b.status, b.room_id, b.hostel_id, r.room_no, r.status AS room_status, h.status AS hostel_status, h.type AS hostel_type, t.base_rent
-    FROM beds b JOIN rooms r ON r.organization_id=b.organization_id AND r.id=b.room_id JOIN hostels h ON h.organization_id=b.organization_id AND h.id=b.hostel_id
-    JOIN room_types t ON t.organization_id=r.organization_id AND t.id=r.room_type_id WHERE b.organization_id=:o AND b.id=:id AND b.deleted_at IS NULL AND r.deleted_at IS NULL FOR UPDATE OF b`, { id: bedId });
-  if (!b) throw notFound('Bed not found'); return b;
+  const b = await Bed.findOne({
+    where: { id: bedId, organizationId: ctx.organizationId },
+    include: [
+      { model: Room, as: 'room', required: true, include: [{ model: RoomType, as: 'roomType', paranoid: false }] },
+      { model: Hostel, as: 'hostel', required: true, paranoid: false },
+    ],
+    transaction: ctx.transaction, lock: { level: ctx.transaction.LOCK.UPDATE, of: Bed },
+  });
+  if (!b) throw notFound('Bed not found');
+  return { id: b.id, bedNo: b.bedNo, status: b.status, roomId: b.roomId, hostelId: b.hostelId, roomNo: b.room.roomNo, roomStatus: b.room.status,
+    hostelStatus: b.hostel.status, hostelType: b.hostel.type, baseRent: b.room.roomType?.baseRent ?? '0' };
 }
 const lockStudent = async (ctx, id) => {
-  const s = await one(ctx, 'SELECT id, full_name, gender, status, hostel_id FROM students WHERE organization_id=:o AND id=:id AND deleted_at IS NULL FOR UPDATE', { id });
-  if (!s) throw notFound('Student not found'); return s;
+  const s = await Student.findOne({ where: { id, organizationId: ctx.organizationId }, attributes: ['id', 'fullName', 'gender', 'status', 'hostelId'], ...lockRow(ctx) });
+  if (!s) throw notFound('Student not found');
+  return s;
 };
 function assertBedUsable(bed, student) {
-  if (bed.hostel_status !== 'active') throw unprocessable('The hostel is not active');
-  if (bed.room_status !== 'available') throw unprocessable(`Room ${bed.room_no} is ${bed.room_status}`);
-  if (bed.status !== 'available') throw unprocessable(`Bed ${bed.bed_no} in room ${bed.room_no} is ${bed.status}`);
+  if (bed.hostelStatus !== 'active') throw unprocessable('The hostel is not active');
+  if (bed.roomStatus !== 'available') throw unprocessable(`Room ${bed.roomNo} is ${bed.roomStatus}`);
+  if (bed.status !== 'available') throw unprocessable(`Bed ${bed.bedNo} in room ${bed.roomNo} is ${bed.status}`);
   if (student) {
     if (student.status !== 'active') throw unprocessable(`Student is ${student.status}; only active students can be allocated`);
-    const ok = bed.hostel_type === 'coed' || (bed.hostel_type === 'boys' && student.gender === 'male') || (bed.hostel_type === 'girls' && student.gender === 'female');
-    if (!ok) throw unprocessable(`This is a ${bed.hostel_type === 'boys' ? "boys'" : "girls'"} hostel; the student's gender does not match`);
+    const ok = bed.hostelType === 'coed' || (bed.hostelType === 'boys' && student.gender === 'male') || (bed.hostelType === 'girls' && student.gender === 'female');
+    if (!ok) throw unprocessable(`This is a ${bed.hostelType === 'boys' ? "boys'" : "girls'"} hostel; the student's gender does not match`);
   }
 }
-const setBed = (ctx, id, status) => run(ctx, 'UPDATE beds SET status=:status WHERE organization_id=:o AND id=:id', { id, status });
+const setBed = (ctx, id, status) => Bed.update({ status }, { where: { id, organizationId: ctx.organizationId }, ...t(ctx) });
 async function insertAllocation(ctx, { student, bed, startDate, rent, note, transferredFrom = null }) {
   const status = startDate > today() ? 'reserved' : 'active';
-  const a = await unique(() => one(ctx, `INSERT INTO bed_allocations (organization_id, student_id, bed_id, room_id, hostel_id, status, start_date, check_in_at, rent, note, transferred_from_id, created_by)
-    VALUES (:o,:sid,:bid,:rid,:hid,:status,:start,CASE WHEN :status = 'active' THEN now() END,:rent,:note,:from,:u) RETURNING id`,
-  { sid: student.id, bid: bed.id, rid: bed.room_id, hid: bed.hostel_id, status, start: startDate, rent: rent ?? str(bed.base_rent), note: note || null, from: transferredFrom, u: ctx.userId }), 'This bed or student already has a live allocation');
+  const a = await unique(() => BedAllocation.create({
+    organizationId: ctx.organizationId, studentId: student.id, bedId: bed.id, roomId: bed.roomId, hostelId: bed.hostelId, status, startDate,
+    checkInAt: status === 'active' ? new Date() : null, rent: rent ?? str(bed.baseRent), note: note || null, transferredFromId: transferredFrom, createdBy: ctx.userId,
+  }, t(ctx)), 'This bed or student already has a live allocation');
   await setBed(ctx, bed.id, status === 'active' ? 'occupied' : 'reserved');
-  if (student.hostel_id !== bed.hostel_id) await run(ctx, 'UPDATE students SET hostel_id=:h WHERE organization_id=:o AND id=:id', { h: bed.hostel_id, id: student.id });
+  if (student.hostelId !== bed.hostelId) await Student.update({ hostelId: bed.hostelId }, { where: { id: student.id, organizationId: ctx.organizationId }, ...t(ctx) });
   return a.id;
 }
 /** Guard used by both allocate and transfer: the actor must hold the right where the student currently lives, too. */
-function needStudentSide(perms, key, student, bed) { if (student.hostel_id && student.hostel_id !== bed.hostel_id) needHostel(perms, key, student.hostel_id); }
+function needStudentSide(perms, key, student, bed) { if (student.hostelId && student.hostelId !== bed.hostelId) needHostel(perms, key, student.hostelId); }
 
 async function allocate(ctx, perms, d) {
-  const bed = await lockBed(ctx, d.bedId); needHostel(perms, 'allocation.allocate_bed', bed.hostel_id);
+  const bed = await lockBed(ctx, d.bedId); needHostel(perms, 'allocation.allocate_bed', bed.hostelId);
   const student = await lockStudent(ctx, d.studentId); needStudentSide(perms, 'allocation.allocate_bed', student, bed);
-  const live = await one(ctx, `SELECT r.room_no FROM bed_allocations a JOIN rooms r ON r.organization_id=a.organization_id AND r.id=a.room_id WHERE a.organization_id=:o AND a.student_id=:id AND a.status IN ${LIVE}`, { id: student.id });
-  if (live) throw conflict(`${student.full_name} already has a bed (room ${live.room_no}). Use transfer to move them.`);
+  const live = await BedAllocation.findOne({ where: { organizationId: ctx.organizationId, studentId: student.id, status: { [Op.in]: LIVE } }, include: [{ model: Room, as: 'room', attributes: ['roomNo'], paranoid: false }], ...t(ctx) });
+  if (live) throw conflict(`${student.fullName} already has a bed (room ${live.room.roomNo}). Use transfer to move them.`);
   assertBedUsable(bed, student);
   const startDate = d.startDate || today();
   if (startDate > new Date(Date.now() + 365 * 86400000).toISOString().slice(0, 10)) throw unprocessable('Start date is too far in the future');
@@ -79,93 +108,117 @@ async function allocate(ctx, perms, d) {
 async function checkIn(ctx, perms, id) {
   const a = await mustAlloc(ctx, id); needHostel(perms, 'allocation.allocate_bed', a.hostel_id);
   await lockBed(ctx, a.bed_id);
-  const cur = await one(ctx, 'SELECT status, start_date::text AS start_date FROM bed_allocations WHERE organization_id=:o AND id=:id FOR UPDATE', { id });
+  const cur = await lockAlloc(ctx, id);
   if (cur.status !== 'reserved') throw unprocessable(`Allocation is ${cur.status}; only a reserved allocation can be checked in`);
-  if (cur.start_date > today()) throw unprocessable(`Check-in opens on ${cur.start_date}`);
-  await run(ctx, "UPDATE bed_allocations SET status='active', check_in_at=now() WHERE organization_id=:o AND id=:id", { id }); await setBed(ctx, a.bed_id, 'occupied');
+  if (cur.startDate > today()) throw unprocessable(`Check-in opens on ${cur.startDate}`);
+  await cur.update({ status: 'active', checkInAt: new Date() }, t(ctx)); await setBed(ctx, a.bed_id, 'occupied');
   await audit(ctx, 'check_in', 'allocation', id); return allocRow(ctx, id);
 }
 async function cancel(ctx, perms, id, { reason }) {
   const a = await mustAlloc(ctx, id); needHostel(perms, 'allocation.cancel', a.hostel_id); await lockBed(ctx, a.bed_id);
-  const cur = await one(ctx, 'SELECT status FROM bed_allocations WHERE organization_id=:o AND id=:id FOR UPDATE', { id });
+  const cur = await lockAlloc(ctx, id);
   if (cur.status !== 'reserved') throw unprocessable(`Allocation is ${cur.status}; only a reservation can be cancelled (vacate an active one)`);
-  await run(ctx, "UPDATE bed_allocations SET status='cancelled', end_date=start_date, end_reason=:reason WHERE organization_id=:o AND id=:id", { id, reason }); await setBed(ctx, a.bed_id, 'available');
+  await cur.update({ status: 'cancelled', endDate: cur.startDate, endReason: reason }, t(ctx)); await setBed(ctx, a.bed_id, 'available');
   await audit(ctx, 'cancel', 'allocation', id, null, { reason }); return allocRow(ctx, id);
 }
 async function vacate(ctx, perms, id, { reason, checkOutDate }) {
   const a = await mustAlloc(ctx, id); needHostel(perms, 'allocation.vacate_student', a.hostel_id); await lockBed(ctx, a.bed_id);
-  const cur = await one(ctx, 'SELECT status, start_date::text AS start_date FROM bed_allocations WHERE organization_id=:o AND id=:id FOR UPDATE', { id });
+  const cur = await lockAlloc(ctx, id);
   if (cur.status !== 'active') throw unprocessable(`Allocation is ${cur.status}; only an active allocation can be vacated`);
   const out = checkOutDate || today();
-  if (out < cur.start_date || out > today()) throw unprocessable('Check-out date must be between the start date and today');
-  await run(ctx, "UPDATE bed_allocations SET status='ended', end_date=:out, check_out_at=now(), end_reason=:reason WHERE organization_id=:o AND id=:id", { id, out, reason }); await setBed(ctx, a.bed_id, 'available');
+  if (out < cur.startDate || out > today()) throw unprocessable('Check-out date must be between the start date and today');
+  await cur.update({ status: 'ended', endDate: out, checkOutAt: new Date(), endReason: reason }, t(ctx)); await setBed(ctx, a.bed_id, 'available');
   await audit(ctx, 'vacate', 'allocation', id, null, { reason, out });
-  const dep = await one(ctx, `SELECT COALESCE(SUM(CASE t.kind WHEN 'collect' THEN t.amount ELSE -t.amount END),0)::text AS balance FROM security_deposits d JOIN deposit_transactions t ON t.organization_id=d.organization_id AND t.deposit_id=d.id WHERE d.organization_id=:o AND d.student_id=:sid`, { sid: a.student_id });
-  return { ...(await allocRow(ctx, id)), depositHeld: str(dep.balance) }; // a reminder for the front desk: money to settle
+  return { ...(await allocRow(ctx, id)), depositHeld: await studentDepositBalance(ctx, a.student_id) }; // a reminder for the front desk: money to settle
 }
 async function transfer(ctx, perms, id, { bedId, reason }) {
   const a = await mustAlloc(ctx, id); needHostel(perms, 'allocation.transfer_student', a.hostel_id);
   if (bedId === a.bed_id) throw unprocessable('The student is already in this bed');
   const [first, second] = [a.bed_id, bedId].sort(); await lockBed(ctx, first); await lockBed(ctx, second); // fixed lock order: no deadlocks between opposite transfers
-  const to = await lockBed(ctx, bedId); needHostel(perms, 'allocation.transfer_student', to.hostel_id);
-  const cur = await one(ctx, 'SELECT status, student_id FROM bed_allocations WHERE organization_id=:o AND id=:id FOR UPDATE', { id });
+  const to = await lockBed(ctx, bedId); needHostel(perms, 'allocation.transfer_student', to.hostelId);
+  const cur = await lockAlloc(ctx, id);
   if (cur.status !== 'active') throw unprocessable(`Allocation is ${cur.status}; only an active allocation can be transferred`);
-  const student = await lockStudent(ctx, cur.student_id); assertBedUsable(to, student);
-  await run(ctx, "UPDATE bed_allocations SET status='ended', end_date=:d, check_out_at=now(), end_reason=:r WHERE organization_id=:o AND id=:id", { id, d: today(), r: `Transferred: ${reason}`.slice(0, 300) }); await setBed(ctx, a.bed_id, 'available');
+  const student = await lockStudent(ctx, cur.studentId); assertBedUsable(to, student);
+  await cur.update({ status: 'ended', endDate: today(), checkOutAt: new Date(), endReason: `Transferred: ${reason}`.slice(0, 300) }, t(ctx)); await setBed(ctx, a.bed_id, 'available');
   const nid = await insertAllocation(ctx, { student, bed: to, startDate: today(), rent: undefined, note: null, transferredFrom: id });
-  await run(ctx, 'INSERT INTO room_transfers (organization_id, student_id, from_allocation_id, to_allocation_id, from_bed_id, to_bed_id, reason, actor_user_id) VALUES (:o,:sid,:f,:t,:fb,:tb,:reason,:u)',
-    { sid: student.id, f: id, t: nid, fb: a.bed_id, tb: bedId, reason, u: ctx.userId });
+  await RoomTransfer.create({ organizationId: ctx.organizationId, studentId: student.id, fromAllocationId: id, toAllocationId: nid, fromBedId: a.bed_id, toBedId: bedId, reason, actorUserId: ctx.userId }, t(ctx));
   await audit(ctx, 'transfer', 'allocation', nid, null, { from: a.bed_id, to: bedId, reason });
   return allocRow(ctx, nid);
 }
 async function updateAllocation(ctx, perms, id, d) {
   const a = await mustAlloc(ctx, id); needHostel(perms, 'allocation.edit', a.hostel_id);
-  if (!['reserved', 'active'].includes(a.status)) throw unprocessable(`A ${a.status} allocation can no longer be edited`);
-  await run(ctx, 'UPDATE bed_allocations SET rent=:rent, note=:note WHERE organization_id=:o AND id=:id', { id, rent: d.rent ?? a.rent, note: d.note === undefined ? a.note : d.note });
+  if (!LIVE.includes(a.status)) throw unprocessable(`A ${a.status} allocation can no longer be edited`);
+  await BedAllocation.update({ rent: d.rent ?? a.rent, note: d.note === undefined ? a.note : d.note }, { where: { id, organizationId: ctx.organizationId }, ...t(ctx) });
   await audit(ctx, 'update', 'allocation', id, { rent: a.rent }, { rent: d.rent }); return allocRow(ctx, id);
 }
 async function listTransfers(ctx, perms, q) {
   const ids = scopeOf(perms, 'allocation.view'); const { limit, off, page: p } = page(q);
-  const where = `t.organization_id=:o AND (:ids::uuid[] IS NULL OR fb.hostel_id = ANY(:ids::uuid[])) AND (:student::uuid IS NULL OR t.student_id=:student)`;
-  const from = `room_transfers t JOIN students s ON s.organization_id=t.organization_id AND s.id=t.student_id JOIN beds fb ON fb.organization_id=t.organization_id AND fb.id=t.from_bed_id JOIN rooms fr ON fr.organization_id=fb.organization_id AND fr.id=fb.room_id
-    JOIN beds tb ON tb.organization_id=t.organization_id AND tb.id=t.to_bed_id JOIN rooms tr ON tr.organization_id=tb.organization_id AND tr.id=tb.room_id`;
-  const r = { ids, student: q.studentId || null, limit, off };
-  return { rows: await sel(ctx, `SELECT t.id, t.student_id, s.full_name AS student_name, fr.room_no AS from_room, fb.bed_no AS from_bed, tr.room_no AS to_room, tb.bed_no AS to_bed, t.reason, t.created_at FROM ${from} WHERE ${where} ORDER BY t.created_at DESC LIMIT :limit OFFSET :off`, r),
-    meta: { page: p, limit, total: await countOf(ctx, `SELECT count(*)::int n FROM ${from} WHERE ${where}`, r) } };
+  const bedInc = (as, scoped) => ({ model: Bed, as, required: true, paranoid: false, attributes: ['bedNo', 'hostelId'], ...(scoped && ids ? { where: { hostelId: inScope(ids) } } : {}),
+    include: [{ model: Room, as: 'room', attributes: ['roomNo'], paranoid: false }] });
+  const { rows, count } = await RoomTransfer.findAndCountAll({
+    where: clean({ organizationId: ctx.organizationId, studentId: q.studentId || undefined }),
+    include: [{ model: Student, as: 'student', attributes: ['fullName'], paranoid: false }, bedInc('fromBed', true), bedInc('toBed', false)],
+    order: [['created_at', 'DESC']], limit, offset: off, ...t(ctx),
+  });
+  return { rows: rows.map((r) => ({ id: r.id, student_id: r.studentId, student_name: r.student?.fullName, from_room: r.fromBed.room.roomNo, from_bed: r.fromBed.bedNo, to_room: r.toBed.room.roomNo, to_bed: r.toBed.bedNo, reason: r.reason, created_at: r.created_at })),
+    meta: { page: p, limit, total: count } };
 }
 
 // =============== security deposits ===============
-const bal = "COALESCE((SELECT SUM(CASE t.kind WHEN 'collect' THEN t.amount ELSE -t.amount END) FROM deposit_transactions t WHERE t.organization_id=d.organization_id AND t.deposit_id=d.id),0)";
-const DC = `d.id, d.student_id, s.full_name AS student_name, s.admission_no, s.hostel_id, d.allocation_id, d.created_at, ${bal}::text AS balance,
-  COALESCE((SELECT SUM(t.amount) FROM deposit_transactions t WHERE t.organization_id=d.organization_id AND t.deposit_id=d.id AND t.kind='collect'),0)::text AS collected`;
-const dFrom = 'security_deposits d JOIN students s ON s.organization_id=d.organization_id AND s.id=d.student_id';
-const depRow = (ctx, id) => one(ctx, `SELECT ${DC} FROM ${dFrom} WHERE d.organization_id=:o AND d.id=:id AND s.deleted_at IS NULL`, { id });
+const NET = literal("COALESCE(SUM(CASE \"kind\" WHEN 'collect' THEN \"amount\" ELSE -\"amount\" END), 0)");
+const IN = literal("COALESCE(SUM(CASE WHEN \"kind\" = 'collect' THEN \"amount\" ELSE 0 END), 0)");
+/** Balance is never stored: it is the ledger sum. */
+async function balances(ctx, depositIds) {
+  if (!depositIds.length) return new Map();
+  const rows = await DepositTransaction.findAll({ attributes: ['depositId', [NET, 'balance'], [IN, 'collected']], where: { organizationId: ctx.organizationId, depositId: { [Op.in]: depositIds } }, group: ['deposit_id'], raw: true, ...t(ctx) });
+  return new Map(rows.map((r) => [r.depositId, { balance: str(r.balance), collected: str(r.collected) }]));
+}
+async function studentDepositBalance(ctx, studentId) {
+  const deps = await SecurityDeposit.findAll({ attributes: ['id'], where: { organizationId: ctx.organizationId, studentId }, ...t(ctx) });
+  const m = await balances(ctx, deps.map((d) => d.id));
+  return str([...m.values()].reduce((s, v) => s.plus(v.balance), D(0)));
+}
+const depDto = (d, b) => ({ id: d.id, student_id: d.studentId, student_name: d.student?.fullName, admission_no: d.student?.admissionNo, hostel_id: d.student?.hostelId ?? null, allocation_id: d.allocationId,
+  created_at: d.created_at, balance: b?.balance ?? '0.00', collected: b?.collected ?? '0.00' });
+const DEP_STUDENT = { model: Student, as: 'student', attributes: ['fullName', 'admissionNo', 'hostelId'], required: true };
+async function depRow(ctx, id) {
+  const d = await SecurityDeposit.findOne({ where: { id, organizationId: ctx.organizationId }, include: [DEP_STUDENT], ...t(ctx) });
+  return d && depDto(d, (await balances(ctx, [d.id])).get(d.id));
+}
 async function mustDep(ctx, id) { const d = await depRow(ctx, id); if (!d) throw notFound('Deposit not found'); return d; }
 async function listDeposits(ctx, perms, q) {
   const ids = scopeOf(perms, 'deposit.view'); const { limit, off, page: p } = page(q); const l = like(q.q);
-  const where = `d.organization_id=:o AND s.deleted_at IS NULL AND (:ids::uuid[] IS NULL OR s.hostel_id = ANY(:ids::uuid[])) AND (:student::uuid IS NULL OR d.student_id=:student) AND (:l::text IS NULL OR s.full_name ILIKE :l OR s.admission_no ILIKE :l)
-    AND (NOT :held::boolean OR ${bal} > 0)`;
-  const r = { ids, student: q.studentId || null, l, held: q.held === 'true', limit, off };
-  return { rows: await sel(ctx, `SELECT ${DC} FROM ${dFrom} WHERE ${where} ORDER BY d.created_at DESC LIMIT :limit OFFSET :off`, r), meta: { page: p, limit, total: await countOf(ctx, `SELECT count(*)::int n FROM ${dFrom} WHERE ${where}`, r) } };
+  const where = clean({ organizationId: ctx.organizationId, studentId: q.studentId || undefined });
+  if (q.held === 'true') {
+    const held = await DepositTransaction.findAll({ attributes: ['depositId'], where: { organizationId: ctx.organizationId }, group: ['deposit_id'], having: literal('COALESCE(SUM(CASE "kind" WHEN \'collect\' THEN "amount" ELSE -"amount" END), 0) > 0'), raw: true, ...t(ctx) });
+    where.id = { [Op.in]: held.map((h) => h.depositId) };
+  }
+  const studentWhere = { ...(ids ? { hostelId: inScope(ids) } : {}), ...(l ? { [Op.or]: [{ fullName: { [Op.iLike]: l } }, { admissionNo: { [Op.iLike]: l } }] } : {}) };
+  const include = [{ ...DEP_STUDENT, ...(Reflect.ownKeys(studentWhere).length ? { where: studentWhere } : {}) }];
+  const { rows, count } = await SecurityDeposit.findAndCountAll({ where, include, order: [['created_at', 'DESC']], limit, offset: off, ...t(ctx) });
+  const b = await balances(ctx, rows.map((r) => r.id));
+  return { rows: rows.map((r) => depDto(r, b.get(r.id))), meta: { page: p, limit, total: count } };
 }
 async function getDeposit(ctx, perms, id) {
   const d = await mustDep(ctx, id); needRow(perms, 'deposit.view', d.hostel_id);
-  d.entries = await sel(ctx, 'SELECT id, kind, amount::text AS amount, receipt_no, mode, reference, note, created_at FROM deposit_transactions WHERE organization_id=:o AND deposit_id=:id ORDER BY created_at, id', { id }); return d;
+  const entries = await DepositTransaction.findAll({ where: { organizationId: ctx.organizationId, depositId: id }, order: [['created_at', 'ASC'], ['id', 'ASC']], ...t(ctx) });
+  d.entries = entries.map((e) => ({ id: e.id, kind: e.kind, amount: e.amount, receipt_no: e.receiptNo, mode: e.mode, reference: e.reference, note: e.note, created_at: e.created_at }));
+  return d;
 }
 async function entry(ctx, depositId, kind, d) {
   const receipt = await nextNo(ctx, 'deposit_receipt', 'DEP');
-  await run(ctx, 'INSERT INTO deposit_transactions (organization_id, deposit_id, kind, amount, receipt_no, mode, reference, note, actor_user_id) VALUES (:o,:dep,:kind,:amount,:receipt,:mode,:reference,:note,:u)',
-    { dep: depositId, kind, amount: d.amount, receipt, mode: d.mode || null, reference: d.reference || null, note: d.note || null, u: ctx.userId });
+  await DepositTransaction.create({ organizationId: ctx.organizationId, depositId, kind, amount: d.amount, receiptNo: receipt, mode: d.mode || null, reference: d.reference || null, note: d.note || null, actorUserId: ctx.userId }, t(ctx));
   return receipt;
 }
 /** Money in. One deposit account per student; the account row is locked so concurrent collections serialize. */
 async function collect(ctx, perms, d) {
-  const s = await one(ctx, 'SELECT id, hostel_id, status FROM students WHERE organization_id=:o AND id=:id AND deleted_at IS NULL', { id: d.studentId }); if (!s) throw notFound('Student not found');
-  needRow(perms, 'deposit.add', s.hostel_id);
-  let dep = await one(ctx, 'SELECT id FROM security_deposits WHERE organization_id=:o AND student_id=:id ORDER BY created_at DESC LIMIT 1 FOR UPDATE', { id: s.id });
+  const s = await Student.findOne({ where: { id: d.studentId, organizationId: ctx.organizationId }, attributes: ['id', 'hostelId', 'status'], ...t(ctx) });
+  if (!s) throw notFound('Student not found');
+  needRow(perms, 'deposit.add', s.hostelId);
+  let dep = await SecurityDeposit.findOne({ where: { organizationId: ctx.organizationId, studentId: s.id }, order: [['created_at', 'DESC']], ...lockRow(ctx) });
   if (!dep) {
-    const live = await one(ctx, `SELECT id FROM bed_allocations WHERE organization_id=:o AND student_id=:id AND status IN ${LIVE}`, { id: s.id });
-    dep = await one(ctx, 'INSERT INTO security_deposits (organization_id, student_id, allocation_id, created_by) VALUES (:o,:sid,:aid,:u) RETURNING id', { sid: s.id, aid: live?.id || null, u: ctx.userId });
+    const live = await BedAllocation.findOne({ where: { organizationId: ctx.organizationId, studentId: s.id, status: { [Op.in]: LIVE } }, attributes: ['id'], ...t(ctx) });
+    dep = await SecurityDeposit.create({ organizationId: ctx.organizationId, studentId: s.id, allocationId: live?.id || null, createdBy: ctx.userId }, t(ctx));
   }
   const receipt = await entry(ctx, dep.id, 'collect', d);
   await audit(ctx, 'collect', 'deposit', dep.id, null, { studentId: s.id, amount: d.amount, receipt, mode: d.mode });
@@ -173,10 +226,10 @@ async function collect(ctx, perms, d) {
 }
 async function settle(ctx, perms, id, kind, d) {
   const dep = await mustDep(ctx, id); needRow(perms, kind === 'refund' ? 'deposit.refund_payment' : 'deposit.edit', dep.hostel_id);
-  await run(ctx, 'SELECT id FROM security_deposits WHERE organization_id=:o AND id=:id FOR UPDATE', { id }); // serialize with other refunds/collections
+  await SecurityDeposit.findOne({ where: { id, organizationId: ctx.organizationId }, attributes: ['id'], ...lockRow(ctx) }); // serialize with other refunds/collections
   const balance = D((await depRow(ctx, id)).balance);
   if (D(d.amount).gt(balance)) throw unprocessable(`Amount exceeds the deposit balance (${str(balance)})`);
-  if (kind === 'refund' && await countOf(ctx, `SELECT count(*)::int n FROM bed_allocations WHERE organization_id=:o AND student_id=:sid AND status IN ${LIVE}`, { sid: dep.student_id })) throw unprocessable('The student still has a live allocation; vacate first');
+  if (kind === 'refund' && await BedAllocation.count({ where: { organizationId: ctx.organizationId, studentId: dep.student_id, status: { [Op.in]: LIVE } }, ...t(ctx) })) throw unprocessable('The student still has a live allocation; vacate first');
   const receipt = await entry(ctx, id, kind, d);
   await audit(ctx, kind, 'deposit', id, { balance: str(balance) }, { amount: d.amount, receipt, mode: d.mode });
   return { ...(await getDeposit(ctx, perms, id)), receiptNo: receipt };
