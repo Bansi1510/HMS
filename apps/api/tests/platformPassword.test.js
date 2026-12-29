@@ -46,3 +46,14 @@ test('super admin sees hostels of every organization (bed counts only); support 
   expect(JSON.stringify(r.body)).not.toMatch(/student|mobile/i);
   expect((await request(app).get('/api/v1/platform/hostels')).status).toBe(401);
 }, 90000);
+
+test('platform dashboard insights are aggregates with the expected shape', async () => {
+  const x = await createAdmin('support'); const c = new Client({ connectionString: process.env.MIGRATION_DATABASE_URL }); await c.connect();
+  await c.query('UPDATE platform_admins SET password_hash=$2 WHERE id=$1', [x.id, pw.hash(PASS)]); await c.end();
+  const a = (await login(x.mobile, PASS)).body.data;
+  const r = await request(app).get('/api/v1/platform/dashboard').set('Authorization', `Bearer ${a.accessToken}`); expect(r.status).toBe(200);
+  const d = r.body.data;
+  expect(d.signups).toHaveLength(6); expect(d.revenueTrend).toHaveLength(6); expect(Array.isArray(d.planMix)).toBe(true); expect(Array.isArray(d.dueSoon)).toBe(true);
+  expect(d.infra).toEqual(expect.objectContaining({ hostels: expect.any(Number), beds: expect.any(Number), students: expect.any(Number) })); expect(d.topOrgs.length).toBeLessThanOrEqual(5);
+  expect(JSON.stringify(d)).not.toMatch(/full_name|guardian/);
+}, 90000);

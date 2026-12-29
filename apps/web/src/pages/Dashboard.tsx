@@ -4,12 +4,13 @@ import { Link } from 'react-router-dom';
 import { api } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { Icon } from '../components/ui/Icon';
+import { Bars, Card, COLORS, Donut, Meter, pctTone } from '../components/ui/Charts';
 import { Badge, ErrorState, PageHeader, Skeleton } from '../components/ui/Common';
 
 const inr = (v: string | number) => new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(Number(v));
 const when = (d: string) => new Date(d).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
 const day = (d: string) => new Date(d).toLocaleDateString('en-IN', { day: '2-digit', month: 'short' });
-const C = { primary: 'rgb(var(--c-primary, 10 179 156))', success: '#0ab39c', info: '#299cdb', warning: '#f7b84b', danger: '#f06548', muted: '#cfd4de' };
+const C = COLORS;
 
 function Kpi({ label, value, sub, icon, tone, to }: { label: string; value: ReactNode; sub?: ReactNode; icon: string; tone: string; to?: string }) {
   const body = (<div className="card flex items-center gap-4 p-5 transition hover:shadow-card">
@@ -17,30 +18,6 @@ function Kpi({ label, value, sub, icon, tone, to }: { label: string; value: Reac
     <div className="min-w-0"><p className="truncate text-xs font-medium uppercase tracking-wide text-muted">{label}</p><p className="text-2xl font-semibold text-heading">{value}</p>{sub && <p className="truncate text-xs text-muted">{sub}</p>}</div></div>);
   return to ? <Link to={to}>{body}</Link> : body;
 }
-const Card = ({ title, children, right, className = '' }: { title: string; children: ReactNode; right?: ReactNode; className?: string }) => (
-  <section className={`card ${className}`}><header className="flex items-center justify-between border-b border-line px-5 py-3"><h5 className="text-sm font-semibold">{title}</h5>{right}</header><div className="p-5">{children}</div></section>);
-
-/** Donut with centre label; segments are drawn with stroke-dasharray so there is no chart dependency. */
-function Donut({ parts, center, sub }: { parts: { label: string; value: number; color: string }[]; center: string; sub: string }) {
-  const total = parts.reduce((a, p) => a + p.value, 0); const R = 52; const L = 2 * Math.PI * R; let off = 0;
-  return (<div className="flex flex-wrap items-center gap-6">
-    <svg viewBox="0 0 140 140" className="h-40 w-40 shrink-0" role="img" aria-label={`${center} ${sub}`}>
-      <circle cx="70" cy="70" r={R} fill="none" stroke="#eef0f4" strokeWidth="16" />
-      {total > 0 && parts.map((p) => { const len = (p.value / total) * L; const el = <circle key={p.label} cx="70" cy="70" r={R} fill="none" stroke={p.color} strokeWidth="16" strokeDasharray={`${len} ${L - len}`} strokeDashoffset={-off} transform="rotate(-90 70 70)" />; off += len; return el; })}
-      <text x="70" y="68" textAnchor="middle" className="fill-heading text-[22px] font-semibold">{center}</text><text x="70" y="86" textAnchor="middle" className="fill-muted text-[9px]">{sub}</text></svg>
-    <ul className="space-y-1.5">{parts.map((p) => <li key={p.label} className="flex items-center gap-2"><span className="h-2.5 w-2.5 rounded-full" style={{ background: p.color }} /><span className="capitalize">{p.label}</span><b className="ml-auto pl-4">{p.value}</b></li>)}</ul></div>);
-}
-function Bars({ data }: { data: { label: string; a: number; b: number }[] }) {
-  const max = Math.max(1, ...data.flatMap((d) => [d.a, d.b])); const H = 120; const W = 300; const g = W / data.length;
-  return (<div><svg viewBox={`0 0 ${W} ${H + 22}`} className="w-full" role="img" aria-label="Check-ins and check-outs for the last six months">
-    {[0, 0.5, 1].map((t) => <line key={t} x1="0" x2={W} y1={H - t * H} y2={H - t * H} stroke="#eef0f4" />)}
-    {data.map((d, i) => (<g key={d.label}><rect x={i * g + g * 0.14} width={g * 0.3} y={H - (d.a / max) * H} height={(d.a / max) * H} rx="2" fill={C.success}><title>{`${d.label}: ${d.a} check-ins`}</title></rect>
-      <rect x={i * g + g * 0.48} width={g * 0.3} y={H - (d.b / max) * H} height={(d.b / max) * H} rx="2" fill={C.warning}><title>{`${d.label}: ${d.b} check-outs`}</title></rect>
-      <text x={i * g + g / 2} y={H + 14} textAnchor="middle" className="fill-muted text-[8px]">{d.label.split(' ')[0]}</text></g>))}</svg>
-    <div className="mt-2 flex gap-4 text-xs text-muted"><span className="flex items-center gap-1"><i className="h-2 w-2 rounded-sm" style={{ background: C.success }} />Check-ins</span><span className="flex items-center gap-1"><i className="h-2 w-2 rounded-sm" style={{ background: C.warning }} />Check-outs</span></div></div>);
-}
-const Meter = ({ pct, color }: { pct: number; color: string }) => <div className="h-2 overflow-hidden rounded-full bg-page" role="progressbar" aria-valuenow={Math.round(pct)} aria-valuemin={0} aria-valuemax={100}><div className="h-full rounded-full" style={{ width: `${Math.min(100, pct)}%`, background: color }} /></div>;
-const pctTone = (p: number) => (p >= 90 ? C.danger : p >= 70 ? C.warning : C.success);
 const pretty = (a: string) => a.replace(/[._]/g, ' ');
 
 const QUICK = [
@@ -70,7 +47,7 @@ export default function Dashboard() {
       </div>
       <div className="mb-4 grid gap-4 xl:grid-cols-3">
         {d.beds && <Card title="Bed status" className="xl:col-span-1"><Donut center={`${d.beds.occupancyPct}%`} sub="occupied" parts={[{ label: 'occupied', value: d.beds.occupied, color: C.success }, { label: 'reserved', value: d.beds.reserved, color: C.info }, { label: 'available', value: d.beds.available, color: C.muted }, { label: 'maintenance', value: d.beds.maintenance, color: C.danger }]} /></Card>}
-        {d.movement && <Card title="Check-ins & check-outs · last 6 months" className="xl:col-span-2"><Bars data={d.movement.map((m: any) => ({ label: m.label, a: m.check_ins, b: m.check_outs }))} /></Card>}
+        {d.movement && <Card title="Check-ins & check-outs · last 6 months" className="xl:col-span-2"><Bars series={['Check-ins', 'Check-outs']} data={d.movement.map((m: any) => ({ label: m.label, a: m.check_ins, b: m.check_outs }))} /></Card>}
       </div>
       <div className="mb-4 grid gap-4 xl:grid-cols-3">
         {d.beds && <Card title="Occupancy by hostel" className="xl:col-span-2">{d.beds.hostels.length === 0 ? <p className="text-muted">No hostels yet. <Link className="text-primary" to="/hostels">Create one</Link> to see occupancy here.</p> :

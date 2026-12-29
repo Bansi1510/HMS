@@ -16,7 +16,26 @@ async function dashboard() {
   const [rev] = await q(`SELECT COALESCE(sum(amount),0)::numeric(14,2) AS total, COALESCE(sum(amount) FILTER (WHERE paid_at > date_trunc('month', now())),0)::numeric(14,2) AS this_month FROM subscription_payments WHERE status='succeeded'`);
   const [pending] = await q("SELECT count(*)::int n FROM manual_payment_requests WHERE status='pending'");
   const transactions = await q(`SELECT sp.id, o.name AS organization_name, sp.method, sp.amount, sp.paid_at FROM subscription_payments sp JOIN organizations o ON o.id=sp.organization_id WHERE sp.status='succeeded' ORDER BY sp.paid_at DESC LIMIT 5`);
-  return { organizations: orgs, users: u.total, branches: b.total, recentOrganizations: recent, subscriptions: subs, revenue: rev, pendingManualPayments: pending.n, recentTransactions: transactions };
+  // ---- Insights (aggregates only; never student or finance rows of a tenant) ----
+  const months = "generate_series(date_trunc('month', now()) - interval '5 months', date_trunc('month', now()), interval '1 month') m";
+  const signups = await q(`SELECT to_char(m,'Mon YY') label, (SELECT count(*)::int FROM organizations o WHERE o.deleted_at IS NULL AND o.created_at >= m AND o.created_at < m + interval '1 month') n FROM ${months} ORDER BY m`);
+  const revenueTrend = await q(`SELECT to_char(m,'Mon YY') label, (SELECT COALESCE(sum(amount),0)::text FROM subscription_payments p WHERE p.status='succeeded' AND p.paid_at >= m AND p.paid_at < m + interval '1 month') amount FROM ${months} ORDER BY m`);
+  const planMix = await q(`SELECT p.name, p.code, count(*)::int n FROM organization_subscriptions s JOIN plans p ON p.id = s.plan_id
+    JOIN organizations o ON o.id = s.organization_id AND o.deleted_at IS NULL WHERE s.status IN ('trialing','active','past_due') GROUP BY p.id ORDER BY n DESC`);
+  const [infra] = await q(`SELECT (SELECT count(*)::int FROM hostels WHERE deleted_at IS NULL) hostels,
+      count(*)::int beds, count(*) FILTER (WHERE status='occupied')::int occupied, count(*) FILTER (WHERE status='reserved')::int reserved,
+      count(*) FILTER (WHERE status='available')::int available, count(*) FILTER (WHERE status='maintenance')::int maintenance,
+      (SELECT count(*)::int FROM students WHERE deleted_at IS NULL AND status='active') students FROM beds WHERE deleted_at IS NULL`);
+  const dueSoon = await q(`SELECT o.id, o.name, s.status, p.name plan, COALESCE(CASE WHEN s.status='trialing' THEN s.trial_ends_at END, s.current_period_end) ends_at
+    FROM organization_subscriptions s JOIN organizations o ON o.id=s.organization_id AND o.deleted_at IS NULL JOIN plans p ON p.id=s.plan_id
+    WHERE s.status IN ('trialing','active') AND COALESCE(CASE WHEN s.status='trialing' THEN s.trial_ends_at END, s.current_period_end) BETWEEN now() AND now() + interval '14 days'
+    ORDER BY ends_at LIMIT 6`);
+  const pastDue = await q(`SELECT o.id, o.name, p.name plan, s.grace_ends_at FROM organization_subscriptions s JOIN organizations o ON o.id=s.organization_id AND o.deleted_at IS NULL JOIN plans p ON p.id=s.plan_id WHERE s.status='past_due' ORDER BY s.grace_ends_at LIMIT 6`);
+  const topOrgs = await q(`SELECT o.id, o.name, count(DISTINCT h.id)::int hostels, count(b.id)::int beds, count(b.id) FILTER (WHERE b.status IN ('occupied','reserved'))::int used
+    FROM organizations o LEFT JOIN hostels h ON h.organization_id=o.id AND h.deleted_at IS NULL LEFT JOIN beds b ON b.organization_id=o.id AND b.hostel_id=h.id AND b.deleted_at IS NULL
+    WHERE o.deleted_at IS NULL GROUP BY o.id ORDER BY beds DESC, o.name LIMIT 5`);
+  const [dormant] = await q(`SELECT count(*)::int n FROM organizations o WHERE o.deleted_at IS NULL AND o.status='active' AND NOT EXISTS (SELECT 1 FROM hostels h WHERE h.organization_id=o.id AND h.deleted_at IS NULL)`);
+  return { signups, revenueTrend, planMix, infra, dueSoon, pastDue, topOrgs, orgsWithoutHostel: dormant.n, organizations: orgs, users: u.total, branches: b.total, recentOrganizations: recent, subscriptions: subs, revenue: rev, pendingManualPayments: pending.n, recentTransactions: transactions };
 }
 
 async function listOrganizations({ q: search, status, page = 1, limit = 20 }) {
