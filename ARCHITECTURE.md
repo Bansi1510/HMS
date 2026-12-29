@@ -79,3 +79,28 @@ Vite SPA, React Router with permission-aware route guards, TanStack Query for da
 - `permissionService` intersects RBAC grants with the plan's allowed groups; the cache key includes plan id + `plans.updated_at`.
 - Money-affecting code lives in `modules/billing/{billing.core,payments.platform}.js` and runs through an executor bound to one transaction; tenant requests use `hms_app` (RLS), settlement uses `hms_platform`.
 - `scripts/runBilling.js` is the scheduler entry point (lifecycle + Razorpay reconcile); until BullMQ arrives (Phase 18) run it from cron every ~15 min. Correctness does not depend on it.
+
+## API folder layout (College-ERP style)
+```
+apps/api
+├─ server.js                      process entry (starts app/app.js)
+├─ config/                        env-driven configuration
+├─ utils/lib/                     errors, logger, password, asyncHandler
+├─ generate-crud.js               scaffolds a new resource (migration + model + route folder)
+├─ scripts/                       operator scripts (bootstrap DB, create Super Admin, sync catalogue, billing run)
+├─ tests/                         jest + supertest against the live DB
+└─ app/
+   ├─ app.js, routes.js           express app and route registry
+   ├─ middlewares/                authenticate, tenantContext, requirePermission, validate, errorHandler
+   ├─ helpers/                    shared helpers: tenantSql, query, handle, audit/token/permission services, cloudinary, razorpay, sms
+   ├─ db/
+   │  ├─ config/config.js         sequelize-cli config (owner role, direct endpoint)
+   │  ├─ migrations/              one file per table (schema changes only; never sync)
+   │  ├─ seeders/                 idempotent seed data: permission catalogue, default plans
+   │  ├─ models/                  one Sequelize model file per table + index.js (associations)
+   │  └─ repositories/
+   └─ routes_controller/<resource>/
+      ├─ index.js (or *.routes.js)  routes only
+      └─ lib/ validation (zod) · controller (thin) · service (Sequelize data operations)
+```
+Migration status: the allocation module is fully in the target shape (validation / controller / routes / ORM service). The remaining modules still contain some raw SQL and combine several resources per folder; they are being converted module by module (each step keeps the full test suite green).
