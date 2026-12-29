@@ -59,4 +59,25 @@ const listAudit = ({ organizationId, page = 1, limit = 50 }) => {
     FROM platform_audit_logs l LEFT JOIN platform_admins a ON a.id = l.admin_id WHERE (:org::uuid IS NULL OR l.organization_id = :org)
     ORDER BY l.created_at DESC LIMIT :lim OFFSET :off`, { org: organizationId || null, lim, off: (Math.max(Number(page) || 1, 1) - 1) * lim });
 };
-module.exports = { dashboard, listOrganizations, organizationDetail, setOrganizationStatus, listAudit };
+/** Every hostel in the ERP, across all organizations. Bed counts only: no student or finance data. */
+async function listHostels({ q: search, organizationId, type, status, page = 1, limit = 20 }) {
+  const lim = Math.min(Math.max(Number(limit) || 20, 1), 100); const pg = Math.max(Number(page) || 1, 1);
+  const r = {
+    like: search ? `%${String(search).replace(/[%_\\]/g, '\\module.exports = { dashboard, listOrganizations,')}%` : null,
+    org: /^[0-9a-f-]{36}$/i.test(organizationId || '') ? organizationId : null,
+    type: ['boys', 'girls', 'coed'].includes(type) ? type : null, st: ['active', 'inactive'].includes(status) ? status : null, lim, off: (pg - 1) * lim,
+  };
+  const where = `h.deleted_at IS NULL AND (:like::text IS NULL OR h.name ILIKE :like OR h.code ILIKE :like OR o.name ILIKE :like)
+    AND (:org::uuid IS NULL OR h.organization_id = :org) AND (:type::text IS NULL OR h.type = :type) AND (:st::text IS NULL OR h.status = :st)`;
+  const rows = await q(`SELECT h.id, h.name, h.code, h.type, h.status, h.created_at, o.id organization_id, o.name organization_name, o.status organization_status, br.name branch_name,
+      count(b.id)::int total_beds, count(b.id) FILTER (WHERE b.status='occupied')::int occupied, count(b.id) FILTER (WHERE b.status='reserved')::int reserved,
+      count(b.id) FILTER (WHERE b.status='available')::int available, count(b.id) FILTER (WHERE b.status='maintenance')::int maintenance
+    FROM hostels h JOIN organizations o ON o.id = h.organization_id LEFT JOIN branches br ON br.organization_id = h.organization_id AND br.id = h.branch_id
+    LEFT JOIN beds b ON b.organization_id = h.organization_id AND b.hostel_id = h.id AND b.deleted_at IS NULL
+    WHERE ${where} GROUP BY h.id, o.id, br.name ORDER BY o.name, h.name LIMIT :lim OFFSET :off`, r);
+  const [t] = await q(`SELECT count(*)::int hostels, count(DISTINCT h.organization_id)::int organizations,
+      (SELECT count(*)::int FROM beds b JOIN hostels h2 ON h2.organization_id=b.organization_id AND h2.id=b.hostel_id AND h2.deleted_at IS NULL WHERE b.deleted_at IS NULL) beds
+    FROM hostels h JOIN organizations o ON o.id = h.organization_id WHERE ${where}`, r);
+  return { rows, meta: { page: pg, limit: lim, total: t.hostels }, summary: { hostels: t.hostels, organizations: t.organizations, beds: t.beds } };
+}
+module.exports = { dashboard, listHostels, listOrganizations, organizationDetail, setOrganizationStatus, listAudit };

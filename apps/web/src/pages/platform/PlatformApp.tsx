@@ -10,6 +10,7 @@ const Ctx = createContext<{ admin: Admin; logout: () => Promise<void> }>(null as
 export const usePlatform = () => useContext(Ctx);
 const Dashboard = lazy(() => import('./PlatformDashboard'));
 const Organizations = lazy(() => import('./PlatformOrganizations'));
+const Hostels = lazy(() => import('./PlatformHostels'));
 const Billing = lazy(() => import('./PlatformBilling'));
 const Audit = lazy(() => import('./PlatformAudit'));
 
@@ -41,6 +42,7 @@ function Shell() {
       <header className="flex h-header items-center gap-4 border-b border-line bg-card px-4 shadow-card">
         <div className="flex items-center gap-2 font-semibold text-heading"><span className="grid h-8 w-8 place-items-center rounded bg-danger text-white"><Icon name="shield" size={16} /></span>Platform Console</div>
         <nav className="flex gap-1" aria-label="Platform navigation"><NavLink end to="/platform" className={link}><Icon name="dashboard" size={16} />Dashboard</NavLink><NavLink to="/platform/organizations" className={link}><Icon name="building" size={16} />Organizations</NavLink>
+          <NavLink to="/platform/hostels" className={link}><Icon name="building" size={16} />Hostels</NavLink>
           <NavLink to="/platform/billing" className={link}><Icon name="wallet" size={16} />Billing</NavLink>
           {admin.role === 'super_admin' && <NavLink to="/platform/audit" className={link}><Icon name="list" size={16} />Audit log</NavLink>}</nav>
         <div className="ml-auto flex items-center gap-2"><span className="hidden text-muted sm:block">{admin.name} · {admin.role.replace('_', ' ')}</span>
@@ -61,7 +63,7 @@ export default function PlatformApp() {
   return (
     <Ctx.Provider value={{ admin, logout }}>
       <Routes><Route element={<Shell />}>
-        <Route index element={<Dashboard />} /><Route path="organizations" element={<Organizations />} /><Route path="billing" element={<Billing />} />
+        <Route index element={<Dashboard />} /><Route path="organizations" element={<Organizations />} /><Route path="hostels" element={<Hostels />} /><Route path="billing" element={<Billing />} />
         <Route path="audit" element={admin.role === 'super_admin' ? <Audit /> : <Navigate to="/platform" replace />} /><Route path="*" element={<Navigate to="/platform" replace />} />
       </Route></Routes>
     </Ctx.Provider>

@@ -26,6 +26,7 @@ router.get('/me', (req, res) => ok(res, req.platform));
 router.post('/auth/logout', asyncHandler(async (req, res) => { await pa.logout(req.platform.adminId, req.platform.sessionId); ok(res, { loggedOut: true }); }));
 router.get('/dashboard', asyncHandler(async (_req, res) => ok(res, await svc.dashboard())));
 router.get('/organizations', asyncHandler(async (req, res) => ok(res, await svc.listOrganizations(req.query))));
+router.get('/hostels', asyncHandler(async (req, res) => ok(res, await svc.listHostels(req.query))));
 router.get('/organizations/:id', validate(z.object({ id: uuid }), 'params'), asyncHandler(async (req, res) => {
   const d = await svc.organizationDetail(req.params.id);
   await pa.audit({ adminId: req.platform.adminId, action: 'organization.view', targetType: 'organization', targetId: d.id, organizationId: d.id, ip: req.ip, requestId: req.id });
