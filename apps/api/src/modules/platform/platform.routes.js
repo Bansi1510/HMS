@@ -18,6 +18,7 @@ router.use((_req, _res, next) => (platformDb ? next() : next(new AppError(503, '
 
 router.post('/auth/otp/request', limiter, validate(z.object({ mobile }).strict()), asyncHandler(async (req, res) => ok(res, await pa.requestOtp({ ...req.body, ...meta(req) }))));
 router.post('/auth/otp/verify', limiter, validate(z.object({ mobile, otp: z.string().regex(/^\d{6}$/) }).strict()), asyncHandler(async (req, res) => ok(res, await pa.verifyOtp({ ...req.body, ...meta(req) }))));
+router.post('/auth/password', limiter, validate(z.object({ mobile, password: z.string().min(1).max(128) }).strict()), asyncHandler(async (req, res) => ok(res, await pa.passwordLogin({ ...req.body, ...meta(req) }))));
 router.post('/auth/refresh', limiter, validate(z.object({ refreshToken: z.string().min(20).max(300) }).strict()), asyncHandler(async (req, res) => ok(res, await pa.refresh({ ...req.body, ip: req.ip }))));
 
 router.use(pa.authenticatePlatform);

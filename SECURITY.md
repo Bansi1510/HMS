@@ -48,3 +48,9 @@ Neon PITR + scheduled logical dumps to private storage; quarterly restore drill 
 - Identity documents are stored as Cloudinary `authenticated` assets inside a per-tenant folder, reachable only through 5-minute signed links; each link issuance is written to the audit log. No Aadhaar/ID numbers are stored in the database — only the document file.
 - Phone numbers are never logged; audit diffs for guardians record the name only.
 - Known gaps: no virus scanning of uploads; the live Cloudinary flow has not been exercised (tested with signature vectors and mocks).
+
+## Phase 10 — allocation & deposits
+Double-booking is prevented at three layers: row locks in the service, partial unique indexes, and a DB trigger. Deposit ledger is append-only (trigger + revoked privileges); refunds lock the account row and are bounded by the decimal ledger sum, so concurrent refunds cannot overdraw. Transfers lock both beds in sorted order (no deadlocks). All actions are hostel-scope checked and audited.
+
+## Platform admin password login
+Password comes from an env var when set (never argv/history), stored only as a salted scrypt hash, verified in constant time (dummy hash for unknown numbers), rate-limited, locked after 5 failures. `super_admin` already has every platform right; there is deliberately no bypass of tenant RBAC.

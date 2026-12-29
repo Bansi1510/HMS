@@ -26,7 +26,7 @@ test('owner gets menu + permissions from /rbac/me', async () => {
   expect(r.body.data.permissions).toContain('role.view');
   expect(r.body.data.menu.map((g) => g.code)).toContain('administration');
   // unimplemented modules never appear in permissions or menu
-  expect(r.body.data.permissions.some((k) => k.startsWith('student.'))).toBe(false);
+  expect(r.body.data.permissions.some((k) => k.startsWith('complaint.'))).toBe(false);
   expect(r.body.data.permissions.some((k) => k.startsWith('platform'))).toBe(false);
 });
 
@@ -75,7 +75,7 @@ test('role assignment takes effect immediately, revoke too (cache invalidation),
 
 test('unimplemented / reserved rights cannot be granted', async () => {
   const role = (await api('post', '/roles', A.owner.H, { name: 'Custom One' })).body.data;
-  const studentView = await rightId(A.owner.H, 'student.view'); // exists in catalogue, NOT implemented
+  const studentView = await rightId(A.owner.H, 'complaint.view'); // exists in catalogue, NOT implemented
   const r = await api('put', `/roles/${role.id}/permissions`, A.owner.H, { rightIds: [studentView] });
   expect(r.status).toBe(422);
   const ok = await api('put', `/roles/${role.id}/permissions`, A.owner.H, { rightIds: [await rightId(A.owner.H, 'role.view')] });
@@ -174,7 +174,7 @@ test('hostel-scoped assignment only applies inside that hostel', async () => {
 });
 
 test('requirePermission refuses unregistered keys at route build time; unknown keys are denied', () => {
-  expect(() => requirePermission('student.view')).toThrow(/not a registered/);
+  expect(() => requirePermission('complaint.view')).toThrow(/not a registered/);
   expect(() => requirePermission('platform.manage')).toThrow(/not a registered/);
   expect(() => requirePermission('role.view')).not.toThrow();
 });

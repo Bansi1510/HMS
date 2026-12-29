@@ -11,6 +11,7 @@ const nextNo = async (ctx, scope, prefix, width = 5) => { const { n } = await on
 /** Row-level access: a row with a hostel needs the right for that hostel; a row without one needs the org-wide right. */
 const needRow = (perms, key, hostelId) => { if (hostelId) needHostel(perms, key, hostelId); else if (!perms.can(key)) throw forbidden('This record is not assigned to a hostel; organization-wide permission is required'); };
 const clean = (o) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined));
+const hasLiveBed = async (ctx, id) => (await countOf(ctx, "SELECT count(*)::int n FROM bed_allocations WHERE organization_id=:o AND student_id=:id AND status IN ('reserved','active')", { id })) > 0;
 async function activeHostel(ctx, id) {
   const h = await one(ctx, "SELECT id FROM hostels WHERE organization_id=:o AND id=:id AND deleted_at IS NULL AND status='active'", { id });
   if (!h) throw notFound('Hostel not found');
@@ -58,6 +59,7 @@ async function createStudent(ctx, perms, d) {
 }
 async function updateStudent(ctx, perms, id, d) {
   const before = await mustStudent(ctx, id); needRow(perms, 'student.edit', before.hostel_id);
+  if (((d.hostelId !== undefined && d.hostelId !== before.hostel_id) || (d.gender && d.gender !== before.gender)) && await hasLiveBed(ctx, id)) throw unprocessable('The student has a bed allocation; vacate or transfer first');
   if (d.hostelId !== undefined && d.hostelId !== before.hostel_id) { // moving between hostels needs rights on both sides
     needRow(perms, 'student.edit', d.hostelId || null);
     if (d.hostelId) await activeHostel(ctx, d.hostelId);
@@ -75,6 +77,7 @@ async function updateStudent(ctx, perms, id, d) {
 async function setStatus(ctx, perms, id, { status, reason }) {
   const s = await mustStudent(ctx, id); needRow(perms, 'student.edit', s.hostel_id);
   if (s.status === status) throw unprocessable(`Student is already ${status}`);
+  if (status === 'alumni' && await hasLiveBed(ctx, id)) throw unprocessable('The student still has a bed; vacate first');
   if (status === 'active' && s.status === 'alumni') await plans.assertWithinLimit(ctx, 'max_students', 1); // alumni do not count towards the plan
   await run(ctx, 'UPDATE students SET status=:status WHERE organization_id=:o AND id=:id', { id, status });
   await run(ctx, 'INSERT INTO student_status_history (organization_id, student_id, from_status, to_status, reason, actor_user_id) VALUES (:o,:id,:from,:status,:reason,:u)', { id, from: s.status, status, reason, u: ctx.userId });
@@ -84,6 +87,7 @@ async function setStatus(ctx, perms, id, { status, reason }) {
 async function deleteStudent(ctx, perms, id) {
   const s = await mustStudent(ctx, id); needRow(perms, 'student.delete', s.hostel_id);
   if (s.status === 'active') throw unprocessable('Mark the student inactive or alumni before deleting');
+  if (await hasLiveBed(ctx, id)) throw unprocessable('The student still has a bed; vacate first');
   await softDelete(ctx, 'students', id); await audit(ctx, 'delete', 'student', id, { admission_no: s.admission_no }); return { deleted: true };
 }
 

@@ -28,3 +28,7 @@ Permissions are `module.action` (e.g. `room.add`); a right held for a single hos
 ## Student endpoints (Phase 9)
 `/students` (GET list `?q&status&hostelId&gender`, POST, GET|PATCH|DELETE `/:id`, POST `/:id/status {status, reason}`, GET|POST `/:id/guardians`, PATCH|DELETE `/:id/guardians/:linkId`) · `/guardians` (CRUD) · `/admissions` (CRUD-ish + POST `/:id/approve|reject|cancel|admit`) · `/student-documents` (GET, POST `/signature {studentId}`, POST `{studentId, docType, upload}`, POST `/:id/verify|reject`, GET `/:id/url`, DELETE).
 Permissions: `student.*`, `student_admission.{view,add,edit,approve,reject,cancel}` (admit needs `student.add`), `guardian.*`, `student_document.{view,add,delete,verify_documents}`. Errors as in Phase 8; 409 duplicate mobile / file, 422 workflow-state violations.
+
+## Allocation & deposit endpoints (Phase 10)
+`GET /allocations`, `GET /allocations/transfers`, `GET /allocations/:id`, `POST /allocations` (studentId, bedId, startDate?, rent?), `PATCH /allocations/:id` (rent, note), `POST /allocations/:id/check-in`, `/cancel` (reason), `/vacate` (reason, checkOutDate?; returns `depositHeld`), `/transfer` (bedId, reason).
+`GET /deposits`, `GET /deposits/:id` (balance + ledger), `POST /deposits` (collect), `POST /deposits/:id/refund`, `POST /deposits/:id/forfeit` (reason). Rights: `allocation.*`, `deposit.*`; hostel-scoped roles only see/act on their hostels. Errors: 409 student already has a bed, 422 rule violation, 404 cross-tenant.

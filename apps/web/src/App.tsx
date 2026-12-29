@@ -27,6 +27,8 @@ const St = (n: string) => lazy(() => import('./pages/students/Students').then((m
 const Students = St('Students'); const Guardians = St('Guardians'); const Admissions = St('Admissions');
 const StudentDetail = lazy(() => import('./pages/students/StudentDetail'));
 const StudentDocuments = lazy(() => import('./pages/students/StudentDetail').then((m) => ({ default: m.StudentDocuments })));
+const Allocations = lazy(() => import('./pages/allocation/Allocations'));
+const Deposits = lazy(() => import('./pages/allocation/Deposits'));
 const RbacAudit = lazy(() => import('./pages/admin/RbacAudit'));
 
 const qc = new QueryClient({ defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: false, staleTime: 30_000 } } });
@@ -81,6 +83,8 @@ function Routing() {
           <Route path="guardians" element={<Guard perm="guardian.view"><Guardians /></Guard>} />
           <Route path="admissions" element={<Guard perm="student_admission.view"><Admissions /></Guard>} />
           <Route path="student-documents" element={<Guard perm="student_document.view"><StudentDocuments /></Guard>} />
+          <Route path="allocations" element={<Guard perm="allocation.view"><Allocations /></Guard>} />
+          <Route path="deposits" element={<Guard perm="deposit.view"><Deposits /></Guard>} />
           <Route path="admin/audit-logs" element={<Guard perm="role.view"><RbacAudit /></Guard>} />
           <Route path="*" element={<NotFound />} />
         </Route>

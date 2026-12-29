@@ -12,7 +12,7 @@ Legend: [ ] pending, [~] in progress, [x] done & verified.
 - [x] Phase 7 — Plans, subscriptions, Razorpay + manual payments, invoices, expiry jobs, plan gating & limits, Cloudinary proof upload, Super Admin billing console
 - [x] Phase 8 — Hostels, buildings, floors, room types, rooms, beds, facilities (hostel-scoped RBAC, plan limits, bulk room creation)
 - [x] Phase 9 — Students, guardians, documents (Cloudinary), admission workflow (hostel-scoped, plan-limited, audited)
-- [ ] Phase 10 — Allocation, transfer, check-in/out, vacate, deposits
+- [x] Phase 10 — Allocation, transfer, check-in/out, vacate, deposits
 - [ ] Phase 11 — Fees, invoices, payments, allocations, refunds, fines, expenses, ledger, receipts
 - [ ] Phase 12 — Attendance & leave
 - [ ] Phase 13 — Mess & visitors

@@ -15,18 +15,21 @@ const Audit = lazy(() => import('./PlatformAudit'));
 
 function PlatformLogin({ onDone }: { onDone: () => void }) {
   const [step, setStep] = useState<'m' | 'o'>('m'); const [mobile, setMobile] = useState(''); const [otp, setOtp] = useState('');
-  const [busy, setBusy] = useState(false); const [err, setErr] = useState(''); const [hint, setHint] = useState('');
+  const [busy, setBusy] = useState(false); const [err, setErr] = useState(''); const [hint, setHint] = useState(''); const [usePw, setUsePw] = useState(false); const [password, setPassword] = useState('');
+  const signIn = async () => { setBusy(true); setErr(''); try { const d = await papi<any>('/auth/password', { body: { mobile, password }, auth: false }); platformSession.set({ accessToken: d.accessToken, refreshToken: d.refreshToken }); onDone(); } catch (e) { setErr(errMsg(e)); setBusy(false); } };
   const send = async () => { setBusy(true); setErr(''); try { const r = await papi<any>('/auth/otp/request', { body: { mobile }, auth: false }); setStep('o'); setHint(r.devOtp ? `Development mode — OTP ${r.devOtp}` : ''); } catch (e) { setErr(errMsg(e)); } finally { setBusy(false); } };
   const verify = async () => { setBusy(true); setErr(''); try { const d = await papi<any>('/auth/otp/verify', { body: { mobile, otp }, auth: false }); platformSession.set({ accessToken: d.accessToken, refreshToken: d.refreshToken }); onDone(); } catch (e) { setErr(errMsg(e)); setBusy(false); } };
   return (
     <div className="grid min-h-screen place-items-center bg-page p-4"><div className="card w-full max-w-md p-8">
       <div className="mb-6 text-center"><div className="mx-auto mb-3 grid h-12 w-12 place-items-center rounded bg-danger text-white"><Icon name="shield" size={26} /></div><h4 className="text-lg">Platform Console</h4><p className="text-muted">Super Admin sign in</p></div>
-      <form onSubmit={(e) => { e.preventDefault(); void (step === 'm' ? send() : verify()); }}>
-        {step === 'm' ? <Field label="Admin mobile number" required><input className="input" autoFocus inputMode="tel" value={mobile} onChange={(e) => setMobile(e.target.value)} /></Field>
+      <form onSubmit={(e) => { e.preventDefault(); void (usePw ? signIn() : step === 'm' ? send() : verify()); }}>
+        {usePw ? <><Field label="Admin mobile number" required><input className="input" autoFocus inputMode="tel" value={mobile} onChange={(e) => setMobile(e.target.value)} /></Field><Field label="Password" required><input className="input" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} /></Field></>
+          : step === 'm' ? <Field label="Admin mobile number" required><input className="input" autoFocus inputMode="tel" value={mobile} onChange={(e) => setMobile(e.target.value)} /></Field>
           : <><p className="mb-3 text-muted">Enter the 6-digit code sent to <b className="text-ink">{mobile}</b></p>{hint && <p className="mb-3 rounded bg-warning/15 p-2 text-xs">{hint}</p>}
             <Field label="One-time password" required><input className="input tracking-[0.5em]" inputMode="numeric" maxLength={6} autoFocus value={otp} onChange={(e) => setOtp(e.target.value.replace(/\D/g, ''))} /></Field></>}
         {err && <p className="mb-3 text-xs text-danger" role="alert">{err}</p>}
-        <button className="btn-primary w-full" disabled={busy || (step === 'm' ? mobile.trim().length < 10 : otp.length !== 6)}>{busy ? <Spinner /> : step === 'm' ? 'Send OTP' : 'Verify & sign in'}</button>
+        <button className="btn-primary w-full" disabled={busy || (usePw ? mobile.trim().length < 10 || !password : step === 'm' ? mobile.trim().length < 10 : otp.length !== 6)}>{busy ? <Spinner /> : usePw ? 'Sign in' : step === 'm' ? 'Send OTP' : 'Verify & sign in'}</button>
+        <button type="button" className="btn-light mt-2 w-full" onClick={() => { setUsePw(!usePw); setErr(''); setStep('m'); }}>{usePw ? 'Use OTP instead' : 'Use password instead'}</button>
       </form></div></div>
   );
 }

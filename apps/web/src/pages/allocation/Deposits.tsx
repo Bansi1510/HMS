@@ -1,0 +1,58 @@
+import { useState } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { api, qs } from '../../lib/api';
+import { useAuth } from '../../lib/auth';
+import { useToast } from '../../components/ui/Toast';
+import { Modal } from '../../components/ui/Modal';
+import { Badge, Empty, ErrorState, Field, PageHeader, Pagination, Skeleton, Spinner, errMsg } from '../../components/ui/Common';
+import { StudentPicker, inr } from './Allocations';
+
+const MODES = ['cash', 'upi', 'bank', 'cheque', 'card'];
+const when = (d: string) => new Date(d).toLocaleString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+type Act = { kind: 'collect' | 'refund' | 'forfeit'; dep?: any } | null;
+
+function Entry({ act, onClose }: { act: NonNullable<Act>; onClose: () => void }) {
+  const { toast } = useToast(); const [student, setStudent] = useState<any>(null); const [amount, setAmount] = useState(''); const [mode, setMode] = useState('cash'); const [ref, setRef] = useState(''); const [reason, setReason] = useState('');
+  const go = useMutation({
+    mutationFn: () => act.kind === 'collect' ? api<any>('/deposits', { body: { studentId: student.id, amount: Number(amount), mode, ...(ref ? { reference: ref } : {}) } })
+      : act.kind === 'refund' ? api<any>(`/deposits/${act.dep.id}/refund`, { body: { amount: Number(amount), mode, ...(ref ? { reference: ref } : {}) } })
+      : api<any>(`/deposits/${act.dep.id}/forfeit`, { body: { amount: Number(amount), reason } }),
+    onSuccess: (r) => { toast('success', `Recorded — receipt ${r.receiptNo}`); onClose(); }, onError: (e) => toast('error', errMsg(e)),
+  });
+  const title = { collect: 'Collect deposit', refund: 'Refund deposit', forfeit: 'Forfeit (adjust against damages)' }[act.kind];
+  const bad = !(Number(amount) > 0) || (act.kind === 'collect' && !student) || (act.kind === 'forfeit' && reason.trim().length < 5);
+  return <Modal open onClose={onClose} title={title + (act.dep ? ` — ${act.dep.student_name}` : '')} footer={<><button className="btn-light" onClick={onClose}>Close</button><button className="btn-primary" disabled={go.isPending || bad} onClick={() => go.mutate()}>{go.isPending ? <Spinner /> : 'Record'}</button></>}>
+    {act.kind === 'collect' && <Field label="Student" required><StudentPicker value={student} onChange={setStudent} /></Field>}
+    {act.dep && <p className="mb-2 text-sm text-muted">Balance held: <b className="text-ink">{inr(act.dep.balance)}</b></p>}
+    <Field label="Amount (₹)" required><input className="input" type="number" min={0} step="0.01" value={amount} onChange={(e) => setAmount(e.target.value)} /></Field>
+    {act.kind === 'forfeit' ? <Field label="Reason" required><input className="input" value={reason} maxLength={300} onChange={(e) => setReason(e.target.value)} /></Field> : <div className="grid gap-x-3 sm:grid-cols-2"><Field label="Mode"><select className="input" value={mode} onChange={(e) => setMode(e.target.value)}>{MODES.map((m) => <option key={m}>{m}</option>)}</select></Field><Field label="Reference"><input className="input" value={ref} maxLength={100} onChange={(e) => setRef(e.target.value)} /></Field></div>}
+    <p className="text-xs text-muted">Entries are permanent: a mistake is corrected with a new entry, never an edit.</p>
+  </Modal>;
+}
+function Ledger({ id, onClose }: { id: string; onClose: () => void }) {
+  const q = useQuery({ queryKey: ['deposit', id], queryFn: () => api<any>(`/deposits/${id}`) });
+  return <Modal open onClose={onClose} wide title={q.data ? `Deposit ledger — ${q.data.student_name}` : 'Deposit ledger'} footer={<button className="btn-light" onClick={onClose}>Close</button>}>
+    {q.isLoading || !q.data ? <Skeleton rows={4} /> : <><p className="mb-2 text-sm">Balance: <b>{inr(q.data.balance)}</b> · Collected: {inr(q.data.collected)}</p>
+      <table className="w-full"><thead><tr><th className="th">When</th><th className="th">Receipt</th><th className="th">Type</th><th className="th">Mode</th><th className="th text-right">Amount</th><th className="th">Note</th></tr></thead>
+        <tbody>{q.data.entries.map((e: any) => <tr key={e.id}><td className="td">{when(e.created_at)}</td><td className="td font-mono text-xs">{e.receipt_no}</td><td className="td"><Badge tone={e.kind === 'collect' ? 'success' : e.kind === 'refund' ? 'info' : 'warning'}>{e.kind}</Badge></td><td className="td">{e.mode}{e.reference ? ` · ${e.reference}` : ''}</td><td className="td text-right">{e.kind === 'collect' ? '' : '− '}{inr(e.amount)}</td><td className="td">{e.note}</td></tr>)}</tbody></table></>}
+  </Modal>;
+}
+export default function Deposits() {
+  const { can } = useAuth(); const qc = useQueryClient(); const [page, setPage] = useState(1); const [search, setSearch] = useState(''); const [held, setHeld] = useState(true); const [act, setAct] = useState<Act>(null); const [view, setView] = useState<string | null>(null);
+  const q = useQuery({ queryKey: ['deposits', page, search, held], queryFn: () => api<{ rows: any[]; meta: any }>(`/deposits${qs({ page, limit: 10, q: search, held: held ? 'true' : '' })}`), placeholderData: (p) => p });
+  const done = () => { void qc.invalidateQueries({ queryKey: ['deposits'] }); void qc.invalidateQueries({ queryKey: ['deposit'] }); };
+  return (<>
+    <PageHeader title="Security Deposits" trail={['Allocation']} actions={can('deposit.add') && <button className="btn-primary" onClick={() => setAct({ kind: 'collect' })}>Collect deposit</button>} />
+    <div className="card"><div className="flex flex-wrap items-center gap-3 border-b border-line p-3"><input className="input max-w-xs" placeholder="Search student…" aria-label="Search" value={search} onChange={(e) => { setSearch(e.target.value); setPage(1); }} />
+      <label className="flex items-center gap-2"><input type="checkbox" checked={held} onChange={(e) => { setHeld(e.target.checked); setPage(1); }} />Only with a balance</label></div>
+      {q.isLoading ? <Skeleton /> : q.isError ? <ErrorState error={q.error} retry={() => void q.refetch()} /> : !q.data?.rows.length ? <Empty title="No deposits" /> : (<>
+        <div className="overflow-x-auto"><table className="w-full"><thead><tr><th className="th">Student</th><th className="th text-right">Collected</th><th className="th text-right">Balance held</th><th className="th text-right">Actions</th></tr></thead>
+          <tbody>{q.data.rows.map((d) => <tr key={d.id}><td className="td"><b className="text-heading">{d.student_name}</b><div className="text-xs text-muted">{d.admission_no}</div></td><td className="td text-right">{inr(d.collected)}</td><td className="td text-right font-medium">{inr(d.balance)}</td>
+            <td className="td"><div className="flex justify-end gap-1"><button className="btn-light btn-sm" onClick={() => setView(d.id)}>Ledger</button>
+              {can('deposit.add') && <button className="btn-light btn-sm" onClick={() => setAct({ kind: 'collect', dep: d })}>Add</button>}
+              {can('deposit.refund_payment') && Number(d.balance) > 0 && <button className="btn-light btn-sm" onClick={() => setAct({ kind: 'refund', dep: d })}>Refund</button>}
+              {can('deposit.edit') && Number(d.balance) > 0 && <button className="btn-light btn-sm text-danger" onClick={() => setAct({ kind: 'forfeit', dep: d })}>Forfeit</button>}</div></td></tr>)}</tbody></table></div>
+        <Pagination page={q.data.meta.page} limit={q.data.meta.limit} total={q.data.meta.total} onPage={setPage} /></>)}</div>
+    {act && <Entry act={act.kind === 'collect' && act.dep ? { ...act, kind: 'collect' } : act} onClose={() => { setAct(null); done(); }} />}{view && <Ledger id={view} onClose={() => setView(null)} />}
+  </>);
+}

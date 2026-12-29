@@ -6,6 +6,7 @@ const { platformDb } = require('../../db/platform');
 const { sequelize } = require('../../db');
 const auth = require('../auth/auth.service');
 const { sendSms } = require('../../services/sms');
+const pw = require('../../utils/password');
 const { AppError, unauthorized, forbidden } = require('../../utils/errors');
 
 const PURPOSE = 'platform_login';
@@ -36,6 +37,10 @@ async function verifyOtp({ mobile, otp, ip, ua }) {
   if (!admin) return bad('not_admin');
   const res = await sequelize.transaction((transaction) => auth.consumeOtp({ mobile, purpose: PURPOSE, otp, transaction }));
   if (res.err) return bad(res.err);
+  return startSession(admin, { ip, ua });
+}
+
+async function startSession(admin, { ip, ua }) {
   const sid = crypto.randomUUID(); const secret = crypto.randomBytes(32).toString('base64url');
   const refreshToken = `${sid}.${secret}`;
   await platformDb.query(
@@ -44,6 +49,20 @@ async function verifyOtp({ mobile, otp, ip, ua }) {
   await platformDb.query('UPDATE platform_admins SET last_login_at = now() WHERE id=:id', { replacements: { id: admin.id } });
   await audit({ adminId: admin.id, action: 'platform.login', ip });
   return { accessToken: signAccess({ adminId: admin.id, sessionId: sid, role: admin.role }), refreshToken, admin: { id: admin.id, name: admin.name, role: admin.role } };
+}
+
+/** Mobile + password. Same error for unknown number / wrong password / locked; 5 failures lock the account for 15 minutes. */
+async function passwordLogin({ mobile, password, ip, ua }) {
+  const [a] = await q('SELECT id, name, role, status, password_hash, failed_logins, locked_until FROM platform_admins WHERE mobile=:mobile', { mobile });
+  const locked = a?.locked_until && new Date(a.locked_until) > new Date();
+  const ok = pw.verify(password, a?.password_hash); // always does the hashing work
+  if (!a || a.status !== 'active' || !a.password_hash || locked || !ok) {
+    if (a && !locked) await platformDb.query("UPDATE platform_admins SET failed_logins = failed_logins + 1, locked_until = CASE WHEN failed_logins + 1 >= 5 THEN now() + interval '15 minutes' ELSE locked_until END WHERE id=:id", { replacements: { id: a.id } });
+    await auth.logLogin({ mobile, event: 'platform_password', success: false, reason: !a ? 'not_admin' : locked ? 'locked' : 'bad_password', ip, ua });
+    throw new AppError(401, 'INVALID_CREDENTIALS', 'Invalid mobile number or password');
+  }
+  await platformDb.query('UPDATE platform_admins SET failed_logins = 0, locked_until = NULL WHERE id=:id', { replacements: { id: a.id } });
+  return startSession(a, { ip, ua });
 }
 
 async function refresh({ refreshToken, ip }) {
@@ -88,4 +107,4 @@ async function authenticatePlatform(req, _res, next) {
 }
 const requireSuperAdmin = (req, _res, next) => (req.platform?.role === 'super_admin' ? next() : next(forbidden('Super admin only')));
 
-module.exports = { requestOtp, verifyOtp, refresh, logout, audit, authenticatePlatform, requireSuperAdmin, q };
+module.exports = { requestOtp, verifyOtp, passwordLogin, refresh, logout, audit, authenticatePlatform, requireSuperAdmin, q };
