@@ -8,5 +8,6 @@ module.exports = (v1) => {
   v1.use('/platform', require('./modules/platform/platform.routes'));
   v1.use(require('./modules/infrastructure/infra.routes')); // hostel infrastructure (paths declared inside)
   v1.use(require('./modules/students/students.routes')); // students, guardians, admissions, documents
-  v1.use(require('./modules/allocation/allocation.routes')); // bed allocation + security deposits
+  v1.use(require('./modules/allocation/allocation.routes'));
+  v1.use(require('./modules/dashboard/dashboard.routes')); // role-filtered dashboard insights
 };
