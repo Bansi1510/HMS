@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Grid } from '../../components/ui/Grid';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, qs } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
@@ -29,11 +30,11 @@ export default function Branches() {
       <div className="card">
         <div className="border-b border-line p-3"><input className="input max-w-xs" placeholder="Search name or code…" aria-label="Search branches" value={search} onChange={(e) => { setSearch(e.target.value); setPage(1); }} /></div>
         {q.isLoading ? <Skeleton /> : q.isError ? <ErrorState error={q.error} retry={() => void q.refetch()} /> : !q.data?.rows.length ? <Empty title="No branches found" /> : (<>
-          <div className="overflow-x-auto"><table className="w-full"><thead><tr><th className="th">Code</th><th className="th">Name</th><th className="th">City</th><th className="th">Phone</th><th className="th">Status</th><th className="th text-right">Actions</th></tr></thead>
-            <tbody>{q.data.rows.map((b) => <tr key={b.id}><td className="td font-medium">{b.code}</td><td className="td text-heading">{b.name}</td><td className="td">{b.city}</td><td className="td">{b.phone}</td>
-              <td className="td"><Badge tone={b.status === 'active' ? 'success' : 'muted'}>{b.status}</Badge></td>
-              <td className="td"><div className="flex justify-end gap-1">{can('branch.edit') && <button className="btn-light btn-sm" aria-label="Edit" onClick={() => open(b)}><Icon name="edit" size={13} /></button>}
-                {can('branch.delete') && <button className="btn-light btn-sm text-danger" aria-label="Delete" onClick={() => setDel(b)}><Icon name="trash" size={13} /></button>}</div></td></tr>)}</tbody></table></div>
+          <Grid label="Branches" rows={q.data.rows} columns={[
+            { key: 'code', title: 'Code', width: 110 }, { key: 'name', title: 'Name', minWidth: 160, render: (b: any) => <span className="font-medium text-heading">{b.name}</span> }, { key: 'city', title: 'City' }, { key: 'phone', title: 'Phone' },
+            { key: 'status', title: 'Status', width: 110, render: (b: any) => <Badge tone={b.status === 'active' ? 'success' : 'muted'}>{b.status}</Badge> },
+            { key: '_actions', title: 'Actions', align: 'right', sortable: false, fixed: 'right', width: 120, render: (b: any) => <div className="flex justify-end gap-1">{can('branch.edit') && <button className="btn-light btn-sm" aria-label="Edit" onClick={() => open(b)}><Icon name="edit" size={13} /></button>}
+              {can('branch.delete') && <button className="btn-light btn-sm text-danger" aria-label="Delete" onClick={() => setDel(b)}><Icon name="trash" size={13} /></button>}</div> }]} />
           <Pagination page={q.data.meta.page} limit={q.data.meta.limit} total={q.data.meta.total} onPage={setPage} /></>)}
       </div>
       <Modal open={!!form} onClose={() => setForm(null)} title={form === 'new' ? 'Add branch' : 'Edit branch'} footer={<><button className="btn-light" onClick={() => setForm(null)}>Cancel</button><button className="btn-primary" disabled={save.isPending || !v.code.trim() || !v.name.trim()} onClick={() => save.mutate()}>Save</button></>}>

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Grid } from '../../components/ui/Grid';
 import { NavLink, useLocation } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../../lib/api';
@@ -160,8 +161,9 @@ function Invoices() {
   const one = useQuery({ queryKey: ['sub-invoice', view], enabled: !!view, queryFn: () => api<Invoice>(`/subscription/invoices/${view}`) });
   if (q.isLoading) return <Skeleton />; if (q.isError) return <ErrorState error={q.error} retry={() => void q.refetch()} />;
   return (<>
-    <div className="card overflow-x-auto">{!q.data?.length ? <Empty title="No invoices yet" /> : <table className="w-full"><thead><tr><th className="th">Invoice</th><th className="th">Plan</th><th className="th">Type</th><th className="th">Issued</th><th className="th text-right">Total</th><th className="th">Status</th><th className="th" /></tr></thead>
-      <tbody>{q.data.map((i) => <tr key={i.id}><td className="td font-medium">{i.invoice_number}</td><td className="td">{i.plan_name}</td><td className="td capitalize">{i.kind}</td><td className="td">{date(i.issued_at)}</td><td className="td text-right">{inr(i.total)}</td><td className="td"><Badge tone={tone(i.status)}>{i.status}</Badge></td><td className="td text-right"><button className="btn-light btn-sm" onClick={() => setView(i.id)}>View</button></td></tr>)}</tbody></table>}</div>
+    <div className="card overflow-x-auto">{!q.data?.length ? <Empty title="No invoices yet" /> : <Grid label="Invoices" rows={q.data} columns={[{ key: 'invoice_number', title: 'Invoice', render: (i: any) => <span className="font-medium">{i.invoice_number}</span> }, { key: 'plan_name', title: 'Plan' }, { key: 'kind', title: 'Type', render: (i: any) => <span className="capitalize">{i.kind}</span> },
+      { key: 'issued_at', title: 'Issued', render: (i: any) => date(i.issued_at) }, { key: 'total', title: 'Total', align: 'right', dataType: 'number', render: (i: any) => inr(i.total) }, { key: 'status', title: 'Status', render: (i: any) => <Badge tone={tone(i.status)}>{i.status}</Badge> },
+      { key: '_actions', title: '', sortable: false, fixed: 'right', width: 90, align: 'right', render: (i: any) => <button className="btn-light btn-sm" onClick={() => setView(i.id)}>View</button> }]} />}</div>
     <Modal open={!!view} onClose={() => setView(null)} title="Tax invoice" wide footer={can('subscription_invoice.print') ? <button className="btn-primary" onClick={() => window.print()}>Print</button> : undefined}>
       {one.isLoading || !one.data ? <Skeleton rows={4} /> : <div id="invoice-print">
         <div className="mb-3 flex justify-between"><div><div className="text-lg font-semibold text-heading">Hostel Management ERP</div><div className="text-sm text-muted">Tax invoice</div></div><div className="text-right text-sm"><div className="font-medium">{one.data.invoice_number}</div><div className="text-muted">Issued {date(one.data.issued_at)}</div><Badge tone={tone(one.data.status)}>{one.data.status}</Badge></div></div>
@@ -176,8 +178,9 @@ function Payments() {
   const h = useQuery({ queryKey: ['sub-history'], queryFn: () => api<any[]>('/subscription/history') });
   if (q.isLoading) return <Skeleton />; if (q.isError) return <ErrorState error={q.error} retry={() => void q.refetch()} />;
   return (<>
-    <div className="card overflow-x-auto">{!q.data?.length ? <Empty title="No payments yet" /> : <table className="w-full"><thead><tr><th className="th">Date</th><th className="th">Invoice</th><th className="th">Method</th><th className="th text-right">Amount</th><th className="th">Status</th><th className="th">Note</th></tr></thead>
-      <tbody>{q.data.map((p) => <tr key={p.id}><td className="td">{date(p.paid_at || p.created_at)}</td><td className="td">{p.invoice_number}</td><td className="td capitalize">{p.method}</td><td className="td text-right">{inr(p.amount)}</td><td className="td"><Badge tone={tone(p.status)}>{p.status.replace('_', ' ')}</Badge></td><td className="td text-muted">{p.failure_reason}</td></tr>)}</tbody></table>}</div>
+    <div className="card overflow-x-auto">{!q.data?.length ? <Empty title="No payments yet" /> : <Grid label="Payments" rows={q.data} columns={[{ key: 'paid_at', title: 'Date', render: (p: any) => date(p.paid_at || p.created_at) }, { key: 'invoice_number', title: 'Invoice' }, { key: 'method', title: 'Method', render: (p: any) => <span className="capitalize">{p.method}</span> },
+      { key: 'amount', title: 'Amount', align: 'right', dataType: 'number', render: (p: any) => inr(p.amount) }, { key: 'status', title: 'Status', render: (p: any) => <Badge tone={tone(p.status)}>{p.status.replace('_', ' ')}</Badge> }, { key: 'failure_reason', title: 'Note', render: (p: any) => <span className="text-muted">{p.failure_reason}</span> }]} />}</div>
     <h5 className="mb-2 mt-6 text-heading">Subscription history</h5>
-    <div className="card overflow-x-auto">{h.data?.length ? <table className="w-full"><thead><tr><th className="th">When</th><th className="th">Event</th><th className="th">Status</th></tr></thead><tbody>{h.data.map((e, i) => <tr key={i}><td className="td">{date(e.created_at)}</td><td className="td capitalize">{String(e.event).replace(/_/g, ' ')}</td><td className="td">{e.to_status ? <Badge tone={tone(e.to_status)}>{e.to_status.replace('_', ' ')}</Badge> : ''}</td></tr>)}</tbody></table> : <Empty title="No history" />}</div></>);
+    <div className="card overflow-x-auto">{h.data?.length ? <Grid label="Subscription history" rows={h.data.map((e: any, i: number) => ({ __i: i, ...e }))} keyField="__i" columns={[{ key: 'created_at', title: 'When', render: (e: any) => date(e.created_at) }, { key: 'event', title: 'Event', render: (e: any) => <span className="capitalize">{String(e.event).replace(/_/g, ' ')}</span> },
+      { key: 'to_status', title: 'Status', render: (e: any) => (e.to_status ? <Badge tone={tone(e.to_status)}>{e.to_status.replace('_', ' ')}</Badge> : null) }]} /> : <Empty title="No history" />}</div></>);
 }

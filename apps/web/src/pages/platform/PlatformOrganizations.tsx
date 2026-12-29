@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Grid } from '../../components/ui/Grid';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { papi } from '../../lib/platformApi';
 import { qs } from '../../lib/api';
@@ -25,9 +26,10 @@ export default function PlatformOrganizations() {
       <div className="flex flex-wrap gap-2 border-b border-line p-3"><input className="input max-w-xs" placeholder="Search name or slug…" aria-label="Search organizations" value={search} onChange={(e) => { setSearch(e.target.value); setPage(1); }} />
         <select className="input w-40" aria-label="Filter by status" value={status} onChange={(e) => { setStatus(e.target.value); setPage(1); }}><option value="">All statuses</option><option>active</option><option>suspended</option><option>pending</option></select></div>
       {q.isLoading ? <Skeleton /> : q.isError ? <ErrorState error={q.error} retry={() => void q.refetch()} /> : !q.data.rows.length ? <Empty title="No organizations found" /> : (<>
-        <div className="overflow-x-auto"><table className="w-full"><thead><tr><th className="th">Organization</th><th className="th">City</th><th className="th">Members</th><th className="th">Branches</th><th className="th">Status</th><th className="th">Registered</th><th className="th" /></tr></thead>
-          <tbody>{q.data.rows.map((o: any) => <tr key={o.id}><td className="td font-medium text-heading">{o.name}</td><td className="td">{o.city}</td><td className="td">{o.members}</td><td className="td">{o.branches}</td><td className="td"><Badge tone={tone(o.status)}>{o.status}</Badge></td><td className="td">{new Date(o.created_at).toLocaleDateString()}</td>
-            <td className="td text-right"><button className="btn-soft btn-sm" onClick={() => setSel(o.id)}>View</button></td></tr>)}</tbody></table></div>
+        <Grid label="Organizations" rows={q.data.rows} columns={[
+          { key: 'name', title: 'Organization', minWidth: 170, render: (o: any) => <span className="font-medium text-heading">{o.name}</span> }, { key: 'city', title: 'City' }, { key: 'members', title: 'Members', dataType: 'number', align: 'right' }, { key: 'branches', title: 'Branches', dataType: 'number', align: 'right' },
+          { key: 'status', title: 'Status', render: (o: any) => <Badge tone={tone(o.status)}>{o.status}</Badge> }, { key: 'created_at', title: 'Registered', render: (o: any) => new Date(o.created_at).toLocaleDateString() },
+          { key: '_actions', title: '', sortable: false, fixed: 'right', width: 90, align: 'right', render: (o: any) => <button className="btn-soft btn-sm" onClick={() => setSel(o.id)}>View</button> }]} />
         <Pagination page={q.data.meta.page} limit={q.data.meta.limit} total={q.data.meta.total} onPage={setPage} /></>)}
     </div>
     <Modal open={!!sel} onClose={() => setSel(null)} title="Organization details" footer={<>

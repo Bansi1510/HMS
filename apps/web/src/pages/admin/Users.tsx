@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Grid } from '../../components/ui/Grid';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, qs } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
@@ -30,15 +31,13 @@ export default function Users() {
       <div className="card">
         <div className="border-b border-line p-3"><input className="input max-w-xs" placeholder="Search name or mobile…" aria-label="Search users" value={search} onChange={(e) => { setSearch(e.target.value); setPage(1); }} /></div>
         {q.isLoading ? <Skeleton /> : q.isError ? <ErrorState error={q.error} retry={() => void q.refetch()} /> : !q.data?.rows.length ? <Empty title="No users found" /> : (<>
-          <div className="overflow-x-auto"><table className="w-full"><thead><tr><th className="th">Name</th><th className="th">Mobile</th><th className="th">Type</th><th className="th">Roles</th><th className="th">Status</th><th className="th text-right">Actions</th></tr></thead>
-            <tbody>{q.data.rows.map((m) => (
-              <tr key={m.id}><td className="td font-medium text-heading">{m.name || '—'}</td><td className="td">{m.mobile}</td><td className="td capitalize">{m.member_type}</td>
-                <td className="td"><div className="flex flex-wrap gap-1">{m.roles.length ? m.roles.map((r) => <Badge key={r.id}>{r.name}</Badge>) : <span className="text-muted">No role</span>}</div></td>
-                <td className="td"><Badge tone={m.status === 'active' ? 'success' : 'danger'}>{m.status}</Badge></td>
-                <td className="td"><div className="flex justify-end gap-1">
-                  {can('user_role.view') && <button className="btn-soft btn-sm" onClick={() => setTarget(m)}><Icon name="shield" size={13} />Roles</button>}
-                  {can('org_user.edit') && <button className="btn-light btn-sm" onClick={() => setStatus.mutate({ id: m.id, status: m.status === 'active' ? 'suspended' : 'active' })}>{m.status === 'active' ? 'Suspend' : 'Activate'}</button>}
-                </div></td></tr>))}</tbody></table></div>
+          <Grid label="Users" rows={q.data.rows} columns={[
+            { key: 'name', title: 'Name', minWidth: 150, render: (m: any) => <span className="font-medium text-heading">{m.name || '—'}</span> }, { key: 'mobile', title: 'Mobile' }, { key: 'member_type', title: 'Type', render: (m: any) => <span className="capitalize">{m.member_type}</span> },
+            { key: 'roles', title: 'Roles', sortable: false, minWidth: 160, render: (m: any) => <div className="flex flex-wrap gap-1">{m.roles.length ? m.roles.map((r: any) => <Badge key={r.id}>{r.name}</Badge>) : <span className="text-muted">No role</span>}</div> },
+            { key: 'status', title: 'Status', width: 110, render: (m: any) => <Badge tone={m.status === 'active' ? 'success' : 'danger'}>{m.status}</Badge> },
+            { key: '_actions', title: 'Actions', align: 'right', sortable: false, fixed: 'right', width: 200, render: (m: any) => <div className="flex justify-end gap-1">
+              {can('user_role.view') && <button className="btn-soft btn-sm" onClick={() => setTarget(m)}><Icon name="shield" size={13} />Roles</button>}
+              {can('org_user.edit') && <button className="btn-light btn-sm" onClick={() => setStatus.mutate({ id: m.id, status: m.status === 'active' ? 'suspended' : 'active' })}>{m.status === 'active' ? 'Suspend' : 'Activate'}</button>}</div> }]} />
           <Pagination page={q.data.meta.page} limit={q.data.meta.limit} total={q.data.meta.total} onPage={setPage} /></>)}
       </div>
       <Modal open={add} onClose={() => setAdd(false)} title="Add user" footer={<><button className="btn-light" onClick={() => setAdd(false)}>Cancel</button><button className="btn-primary" disabled={create.isPending || f.mobile.trim().length < 10} onClick={() => create.mutate()}>Add</button></>}>

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Grid } from '../../components/ui/Grid';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, qs } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
@@ -33,8 +34,11 @@ function Ledger({ id, onClose }: { id: string; onClose: () => void }) {
   const q = useQuery({ queryKey: ['deposit', id], queryFn: () => api<any>(`/deposits/${id}`) });
   return <Modal open onClose={onClose} wide title={q.data ? `Deposit ledger — ${q.data.student_name}` : 'Deposit ledger'} footer={<button className="btn-light" onClick={onClose}>Close</button>}>
     {q.isLoading || !q.data ? <Skeleton rows={4} /> : <><p className="mb-2 text-sm">Balance: <b>{inr(q.data.balance)}</b> · Collected: {inr(q.data.collected)}</p>
-      <table className="w-full"><thead><tr><th className="th">When</th><th className="th">Receipt</th><th className="th">Type</th><th className="th">Mode</th><th className="th text-right">Amount</th><th className="th">Note</th></tr></thead>
-        <tbody>{q.data.entries.map((e: any) => <tr key={e.id}><td className="td">{when(e.created_at)}</td><td className="td font-mono text-xs">{e.receipt_no}</td><td className="td"><Badge tone={e.kind === 'collect' ? 'success' : e.kind === 'refund' ? 'info' : 'warning'}>{e.kind}</Badge></td><td className="td">{e.mode}{e.reference ? ` · ${e.reference}` : ''}</td><td className="td text-right">{e.kind === 'collect' ? '' : '− '}{inr(e.amount)}</td><td className="td">{e.note}</td></tr>)}</tbody></table></>}
+      <Grid label="Deposit ledger" rows={q.data.entries} columns={[
+        { key: 'created_at', title: 'When', render: (e: any) => when(e.created_at) }, { key: 'receipt_no', title: 'Receipt', render: (e: any) => <span className="font-mono text-xs">{e.receipt_no}</span> },
+        { key: 'kind', title: 'Type', render: (e: any) => <Badge tone={e.kind === 'collect' ? 'success' : e.kind === 'refund' ? 'info' : 'warning'}>{e.kind}</Badge> },
+        { key: 'mode', title: 'Mode', render: (e: any) => `${e.mode ?? ''}${e.reference ? ` · ${e.reference}` : ''}` },
+        { key: 'amount', title: 'Amount', align: 'right', dataType: 'number', render: (e: any) => `${e.kind === 'collect' ? '' : '− '}${inr(e.amount)}` }, { key: 'note', title: 'Note' }]} /></>}
   </Modal>;
 }
 export default function Deposits() {
@@ -46,12 +50,13 @@ export default function Deposits() {
     <div className="card"><div className="flex flex-wrap items-center gap-3 border-b border-line p-3"><input className="input max-w-xs" placeholder="Search student…" aria-label="Search" value={search} onChange={(e) => { setSearch(e.target.value); setPage(1); }} />
       <label className="flex items-center gap-2"><input type="checkbox" checked={held} onChange={(e) => { setHeld(e.target.checked); setPage(1); }} />Only with a balance</label></div>
       {q.isLoading ? <Skeleton /> : q.isError ? <ErrorState error={q.error} retry={() => void q.refetch()} /> : !q.data?.rows.length ? <Empty title="No deposits" /> : (<>
-        <div className="overflow-x-auto"><table className="w-full"><thead><tr><th className="th">Student</th><th className="th text-right">Collected</th><th className="th text-right">Balance held</th><th className="th text-right">Actions</th></tr></thead>
-          <tbody>{q.data.rows.map((d) => <tr key={d.id}><td className="td"><b className="text-heading">{d.student_name}</b><div className="text-xs text-muted">{d.admission_no}</div></td><td className="td text-right">{inr(d.collected)}</td><td className="td text-right font-medium">{inr(d.balance)}</td>
-            <td className="td"><div className="flex justify-end gap-1"><button className="btn-light btn-sm" onClick={() => setView(d.id)}>Ledger</button>
-              {can('deposit.add') && <button className="btn-light btn-sm" onClick={() => setAct({ kind: 'collect', dep: d })}>Add</button>}
-              {can('deposit.refund_payment') && Number(d.balance) > 0 && <button className="btn-light btn-sm" onClick={() => setAct({ kind: 'refund', dep: d })}>Refund</button>}
-              {can('deposit.edit') && Number(d.balance) > 0 && <button className="btn-light btn-sm text-danger" onClick={() => setAct({ kind: 'forfeit', dep: d })}>Forfeit</button>}</div></td></tr>)}</tbody></table></div>
+        <Grid label="Security deposits" rows={q.data.rows} columns={[
+          { key: 'student_name', title: 'Student', minWidth: 170, render: (d: any) => <><b className="text-heading">{d.student_name}</b><div className="text-xs text-muted">{d.admission_no}</div></> },
+          { key: 'collected', title: 'Collected', align: 'right', dataType: 'number', render: (d: any) => inr(d.collected) }, { key: 'balance', title: 'Balance held', align: 'right', dataType: 'number', render: (d: any) => <span className="font-medium">{inr(d.balance)}</span> },
+          { key: '_actions', title: 'Actions', align: 'right', sortable: false, fixed: 'right', minWidth: 240, render: (d: any) => <div className="flex justify-end gap-1"><button className="btn-light btn-sm" onClick={() => setView(d.id)}>Ledger</button>
+            {can('deposit.add') && <button className="btn-light btn-sm" onClick={() => setAct({ kind: 'collect', dep: d })}>Add</button>}
+            {can('deposit.refund_payment') && Number(d.balance) > 0 && <button className="btn-light btn-sm" onClick={() => setAct({ kind: 'refund', dep: d })}>Refund</button>}
+            {can('deposit.edit') && Number(d.balance) > 0 && <button className="btn-light btn-sm text-danger" onClick={() => setAct({ kind: 'forfeit', dep: d })}>Forfeit</button>}</div> }]} />
         <Pagination page={q.data.meta.page} limit={q.data.meta.limit} total={q.data.meta.total} onPage={setPage} /></>)}</div>
     {act && <Entry act={act.kind === 'collect' && act.dep ? { ...act, kind: 'collect' } : act} onClose={() => { setAct(null); done(); }} />}{view && <Ledger id={view} onClose={() => setView(null)} />}
   </>);

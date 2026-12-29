@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
+import { Grid } from '../../components/ui/Grid';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, qs } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
@@ -71,11 +72,11 @@ export default function Resource(p: ResourceProps) {
         {p.filters?.map((f) => <Filter key={f.key} f={f} value={flt[f.key] ?? ''} onChange={(x) => { setFlt({ ...flt, [f.key]: x }); setPage(1); }} />)}
       </div>
       {q.isLoading ? <Skeleton /> : q.isError ? <ErrorState error={q.error} retry={() => void q.refetch()} /> : !q.data?.rows.length ? <Empty title={`No ${p.title.toLowerCase()} found`} hint={can(`${p.perm}.add`) && !p.readOnlyAdd ? `Use “Add ${p.singular.toLowerCase()}” to create one.` : undefined} /> : (<>
-        <div className="overflow-x-auto"><table className="w-full"><thead><tr>{p.columns.map((c) => <th key={c.label} className={`th ${c.right ? 'text-right' : ''}`}>{c.label}</th>)}<th className="th text-right">Actions</th></tr></thead>
-          <tbody>{q.data.rows.map((r) => <tr key={r.id}>{p.columns.map((c) => <td key={c.label} className={`td ${c.right ? 'text-right' : ''}`}>{c.render(r)}</td>)}
-            <td className="td"><div className="flex justify-end gap-1">{p.rowActions?.(r, refresh)}
-              {can(`${p.perm}.edit`) && <button className="btn-light btn-sm" aria-label={`Edit ${p.singular}`} onClick={() => open(r)}><Icon name="edit" size={13} /></button>}
-              {can(`${p.perm}.delete`) && <button className="btn-light btn-sm text-danger" aria-label={`Delete ${p.singular}`} onClick={() => setDel(r)}><Icon name="trash" size={13} /></button>}</div></td></tr>)}</tbody></table></div>
+        <Grid label={p.title} rows={q.data.rows} columns={[
+          ...p.columns.map((c, i) => ({ key: `c${i}`, title: c.label, align: c.right ? ('right' as const) : undefined, sortable: false, render: (r: any) => c.render(r) })),
+          { key: '_actions', title: 'Actions', align: 'right' as const, sortable: false, fixed: 'right' as const, minWidth: 140, render: (r: any) => <div className="flex justify-end gap-1">{p.rowActions?.(r, refresh)}
+            {can(`${p.perm}.edit`) && <button className="btn-light btn-sm" aria-label={`Edit ${p.singular}`} onClick={() => open(r)}><Icon name="edit" size={13} /></button>}
+            {can(`${p.perm}.delete`) && <button className="btn-light btn-sm text-danger" aria-label={`Delete ${p.singular}`} onClick={() => setDel(r)}><Icon name="trash" size={13} /></button>}</div> }]} />
         <Pagination page={q.data.meta.page} limit={q.data.meta.limit} total={q.data.meta.total} onPage={setPage} /></>)}
     </div>
     <Modal open={!!form} onClose={() => setForm(null)} title={`${isNew ? 'Add' : 'Edit'} ${p.singular.toLowerCase()}`} footer={<><button className="btn-light" onClick={() => setForm(null)}>Cancel</button><button className="btn-primary" disabled={save.isPending || missing} onClick={() => save.mutate()}>{save.isPending ? <Spinner /> : 'Save'}</button></>}>

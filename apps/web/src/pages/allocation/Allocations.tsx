@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Grid } from '../../components/ui/Grid';
 import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, qs } from '../../lib/api';
@@ -69,14 +70,17 @@ export default function Allocations() {
       <select className="input max-w-[170px]" aria-label="Status" value={status} onChange={(e) => { setStatus(e.target.value); setPage(1); }}><option value="">All statuses</option>{['active', 'reserved', 'ended', 'cancelled'].map((x) => <option key={x}>{x}</option>)}</select>
       <select className="input max-w-[200px]" aria-label="Hostel" value={hostelId} onChange={(e) => { setHostelId(e.target.value); setPage(1); }}><option value="">All hostels</option>{hostels.opts.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}</select></div>
       {q.isLoading ? <Skeleton /> : q.isError ? <ErrorState error={q.error} retry={() => void q.refetch()} /> : !q.data?.rows.length ? <Empty title="No allocations found" /> : (<>
-        <div className="overflow-x-auto"><table className="w-full"><thead><tr><th className="th">Student</th><th className="th">Hostel</th><th className="th">Room / bed</th><th className="th">From</th><th className="th">To</th><th className="th text-right">Rent</th><th className="th">Status</th><th className="th text-right">Actions</th></tr></thead>
-          <tbody>{q.data.rows.map((r) => <tr key={r.id}><td className="td"><Link className="font-medium text-primary" to={`/students/${r.student_id}`}>{r.student_name}</Link><div className="text-xs text-muted">{r.admission_no}</div></td><td className="td">{r.hostel_name}</td><td className="td">{r.room_no} · {r.bed_no}</td><td className="td">{date(r.start_date)}</td><td className="td">{date(r.end_date)}</td><td className="td text-right">{inr(r.rent)}</td><td className="td"><Badge tone={tone(r.status)}>{r.status}</Badge></td>
-            <td className="td"><div className="flex flex-wrap justify-end gap-1">
-              {r.status === 'reserved' && can('allocation.allocate_bed') && <button className="btn-light btn-sm" onClick={() => checkIn.mutate(r)}>Check in</button>}
-              {r.status === 'reserved' && can('allocation.cancel') && <button className="btn-light btn-sm" onClick={() => setAct({ kind: 'cancel', row: r })}>Cancel</button>}
-              {r.status === 'active' && can('allocation.transfer_student') && <button className="btn-light btn-sm" onClick={() => setAct({ kind: 'transfer', row: r })}>Transfer</button>}
-              {r.status === 'active' && can('allocation.vacate_student') && <button className="btn-light btn-sm text-danger" onClick={() => setAct({ kind: 'vacate', row: r })}>Vacate</button>}
-              {['active', 'reserved'].includes(r.status) && can('allocation.edit') && <button className="btn-light btn-sm" onClick={() => setAct({ kind: 'rent', row: r })}>Rent</button>}</div></td></tr>)}</tbody></table></div>
+        <Grid label="Allocations" rows={q.data.rows} columns={[
+          { key: 'student_name', title: 'Student', minWidth: 170, render: (r: any) => <><Link className="font-medium text-primary" to={`/students/${r.student_id}`}>{r.student_name}</Link><div className="text-xs text-muted">{r.admission_no}</div></> },
+          { key: 'hostel_name', title: 'Hostel' }, { key: 'room_no', title: 'Room / bed', render: (r: any) => `${r.room_no} · ${r.bed_no}` },
+          { key: 'start_date', title: 'From', dataType: 'string', render: (r: any) => date(r.start_date) }, { key: 'end_date', title: 'To', render: (r: any) => date(r.end_date) },
+          { key: 'rent', title: 'Rent', align: 'right', render: (r: any) => inr(r.rent) }, { key: 'status', title: 'Status', width: 110, render: (r: any) => <Badge tone={tone(r.status)}>{r.status}</Badge> },
+          { key: '_actions', title: 'Actions', align: 'right', sortable: false, fixed: 'right', minWidth: 230, render: (r: any) => <div className="flex flex-wrap justify-end gap-1">
+            {r.status === 'reserved' && can('allocation.allocate_bed') && <button className="btn-light btn-sm" onClick={() => checkIn.mutate(r)}>Check in</button>}
+            {r.status === 'reserved' && can('allocation.cancel') && <button className="btn-light btn-sm" onClick={() => setAct({ kind: 'cancel', row: r })}>Cancel</button>}
+            {r.status === 'active' && can('allocation.transfer_student') && <button className="btn-light btn-sm" onClick={() => setAct({ kind: 'transfer', row: r })}>Transfer</button>}
+            {r.status === 'active' && can('allocation.vacate_student') && <button className="btn-light btn-sm text-danger" onClick={() => setAct({ kind: 'vacate', row: r })}>Vacate</button>}
+            {['active', 'reserved'].includes(r.status) && can('allocation.edit') && <button className="btn-light btn-sm" onClick={() => setAct({ kind: 'rent', row: r })}>Rent</button>}</div> }]} />
         <Pagination page={q.data.meta.page} limit={q.data.meta.limit} total={q.data.meta.total} onPage={setPage} /></>)}</div>
     {alloc && <AllocateModal onClose={() => { setAlloc(false); refresh(); }} />}{act && <ActionModal act={act} onClose={() => { setAct(null); refresh(); }} />}
   </>);

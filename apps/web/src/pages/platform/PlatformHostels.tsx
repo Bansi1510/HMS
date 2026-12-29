@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Grid } from '../../components/ui/Grid';
 import { useQuery } from '@tanstack/react-query';
 import { papi } from '../../lib/platformApi';
 import { qs } from '../../lib/api';
@@ -18,14 +19,13 @@ export default function PlatformHostels() {
         <select className="input w-36" aria-label="Type" value={type} onChange={(e) => { setType(e.target.value); setPage(1); }}><option value="">All types</option><option>boys</option><option>girls</option><option>coed</option></select>
         <select className="input w-36" aria-label="Status" value={status} onChange={(e) => { setStatus(e.target.value); setPage(1); }}><option value="">All statuses</option><option>active</option><option>inactive</option></select></div>
       {q.isLoading ? <Skeleton /> : q.isError ? <ErrorState error={q.error} retry={() => void q.refetch()} /> : !q.data.rows.length ? <Empty title="No hostels found" /> : (<>
-        <div className="overflow-x-auto"><table className="w-full"><thead><tr><th className="th">Hostel</th><th className="th">Organization</th><th className="th">Branch</th><th className="th">Type</th><th className="th">Status</th><th className="th text-right">Beds</th><th className="th">Occupancy</th><th className="th">Created</th></tr></thead>
-          <tbody>{q.data.rows.map((h: any) => { const usable = h.total_beds - h.maintenance; const p = usable ? Math.round(((h.occupied + h.reserved) / usable) * 100) : 0; return (
-            <tr key={h.id}><td className="td"><b className="text-heading">{h.name}</b><div className="text-xs text-muted">{h.code}</div></td>
-              <td className="td">{h.organization_name} {h.organization_status !== 'active' && <Badge tone="warning">{h.organization_status}</Badge>}</td><td className="td">{h.branch_name || '—'}</td>
-              <td className="td capitalize">{h.type}</td><td className="td"><Badge tone={h.status === 'active' ? 'success' : 'muted'}>{h.status}</Badge></td>
-              <td className="td text-right">{h.total_beds}<div className="text-xs text-muted">{h.available} free</div></td>
-              <td className="td w-40"><div className="h-2 overflow-hidden rounded-full bg-page"><div className="h-full rounded-full bg-primary" style={{ width: `${p}%` }} /></div><span className="text-xs text-muted">{p}%</span></td>
-              <td className="td">{date(h.created_at)}</td></tr>); })}</tbody></table></div>
+        <Grid label="All hostels" rows={q.data.rows} columns={[
+          { key: 'name', title: 'Hostel', minWidth: 160, render: (h: any) => <><b className="text-heading">{h.name}</b><div className="text-xs text-muted">{h.code}</div></> },
+          { key: 'organization_name', title: 'Organization', minWidth: 160, render: (h: any) => <>{h.organization_name} {h.organization_status !== 'active' && <Badge tone="warning">{h.organization_status}</Badge>}</> }, { key: 'branch_name', title: 'Branch', render: (h: any) => h.branch_name || '—' },
+          { key: 'type', title: 'Type', render: (h: any) => <span className="capitalize">{h.type}</span> }, { key: 'status', title: 'Status', render: (h: any) => <Badge tone={h.status === 'active' ? 'success' : 'muted'}>{h.status}</Badge> },
+          { key: 'total_beds', title: 'Beds', align: 'right', dataType: 'number', render: (h: any) => <>{h.total_beds}<div className="text-xs text-muted">{h.available} free</div></> },
+          { key: 'occupied', title: 'Occupancy', minWidth: 140, render: (h: any) => { const usable = h.total_beds - h.maintenance; const p = usable ? Math.round(((h.occupied + h.reserved) / usable) * 100) : 0; return <><div className="h-2 overflow-hidden rounded-full bg-page"><div className="h-full rounded-full bg-primary" style={{ width: `${p}%` }} /></div><span className="text-xs text-muted">{p}%</span></>; } },
+          { key: 'created_at', title: 'Created', render: (h: any) => date(h.created_at) }]} />
         <Pagination page={q.data.meta.page} limit={q.data.meta.limit} total={q.data.meta.total} onPage={setPage} /></>)}
     </div>
     <p className="mt-3 text-xs text-muted">Read-only overview. Bed counts only — no student or financial data is shown here.</p>

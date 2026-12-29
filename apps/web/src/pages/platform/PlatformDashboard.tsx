@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
+import { Grid } from '../../components/ui/Grid';
 import { Link } from 'react-router-dom';
 import { papi } from '../../lib/platformApi';
 import { Badge, ErrorState, PageHeader, Skeleton } from '../../components/ui/Common';
@@ -53,7 +54,6 @@ export default function PlatformDashboard() {
         <li key={r.id} className="flex items-center justify-between py-2"><span><b className="text-heading">{r.name}</b><br /><span className="text-xs text-muted">{r.members} members · {day(r.created_at)}</span></span><Badge tone={r.status === 'active' ? 'success' : 'warning'}>{r.status}</Badge></li>))}</ul></Card>
     </div>
     <Card title="Recent payments" right={<Link className="text-xs text-primary" to="/platform/billing">Billing</Link>}>{d.recentTransactions.length === 0 ? <p className="text-muted">No payments yet.</p> :
-      <div className="overflow-x-auto"><table className="w-full"><thead><tr><th className="th">Organization</th><th className="th">Method</th><th className="th text-right">Amount</th><th className="th">Paid</th></tr></thead>
-        <tbody>{d.recentTransactions.map((t: any) => <tr key={t.id}><td className="td font-medium text-heading">{t.organization_name}</td><td className="td capitalize">{t.method}</td><td className="td text-right">{inr(t.amount)}</td><td className="td">{day(t.paid_at)}</td></tr>)}</tbody></table></div>}</Card>
+      <Grid label="Recent payments" rows={d.recentTransactions} columns={[{ key: 'organization_name', title: 'Organization', render: (t: any) => <span className="font-medium text-heading">{t.organization_name}</span> }, { key: 'method', title: 'Method', render: (t: any) => <span className="capitalize">{t.method}</span> }, { key: 'amount', title: 'Amount', align: 'right', dataType: 'number', render: (t: any) => inr(t.amount) }, { key: 'paid_at', title: 'Paid', render: (t: any) => day(t.paid_at) }]} />}</Card>
   </>);
 }

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Grid } from '../../components/ui/Grid';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { api } from '../../lib/api';
@@ -37,20 +38,17 @@ export default function Roles() {
         <div className="flex items-center justify-between border-b border-line p-3"><span className="font-medium text-heading">Roles</span>
           <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={inactive} onChange={(e) => setInactive(e.target.checked)} />Show inactive</label></div>
         {q.isLoading ? <Skeleton /> : q.isError ? <ErrorState error={q.error} retry={() => void q.refetch()} /> : !q.data?.length ? <Empty title="No roles" /> : (
-          <div className="overflow-x-auto"><table className="w-full"><thead><tr><th className="th">Role</th><th className="th">Type</th><th className="th">Rights</th><th className="th">Users</th><th className="th">Status</th><th className="th text-right">Actions</th></tr></thead>
-            <tbody>{q.data.map((r) => (
-              <tr key={r.id} className="hover:bg-page/60">
-                <td className="td"><div className="font-medium text-heading">{r.name}</div><div className="text-xs text-muted">{r.description}</div></td>
-                <td className="td">{r.isProtected ? <Badge tone="warning">Protected</Badge> : r.isSystem ? <Badge tone="info">System</Badge> : <Badge tone="muted">Custom</Badge>}</td>
-                <td className="td">{r.grantsAll ? 'All' : r.permissionCount}</td><td className="td">{r.assignmentCount}</td>
-                <td className="td"><Badge tone={r.isActive ? 'success' : 'danger'}>{r.isActive ? 'Active' : 'Inactive'}</Badge></td>
-                <td className="td"><div className="flex justify-end gap-1">
-                  {can('role.assign_permission') && <button className="btn-soft btn-sm" onClick={() => nav(`/admin/roles/${r.id}/rights`)} title="Assign permissions"><Icon name="key" size={14} />Rights</button>}
-                  {can('role.add') && !r.grantsAll && <button className="btn-light btn-sm" title="Clone" onClick={() => { setClone(r); setName(`${r.name} copy`); }}><Icon name="copy" size={14} /></button>}
-                  {can('role.edit') && !r.isProtected && <button className="btn-light btn-sm" title="Edit" onClick={() => open(r)}><Icon name="edit" size={14} /></button>}
-                  {can('role.edit') && !r.isProtected && <button className="btn-light btn-sm" onClick={() => toggle.mutate(r)}>{r.isActive ? 'Deactivate' : 'Activate'}</button>}
-                  {can('role.delete') && !r.isSystem && <button className="btn-light btn-sm text-danger" title="Delete" onClick={() => setDel(r)}><Icon name="trash" size={14} /></button>}
-                </div></td></tr>))}</tbody></table></div>)}
+          <Grid label="Roles" rows={q.data} columns={[
+            { key: 'name', title: 'Role', minWidth: 180, render: (r: any) => <><div className="font-medium text-heading">{r.name}</div><div className="text-xs text-muted">{r.description}</div></> },
+            { key: 'isProtected', title: 'Type', render: (r: any) => (r.isProtected ? <Badge tone="warning">Protected</Badge> : r.isSystem ? <Badge tone="info">System</Badge> : <Badge tone="muted">Custom</Badge>) },
+            { key: 'permissionCount', title: 'Rights', dataType: 'number', render: (r: any) => (r.grantsAll ? 'All' : r.permissionCount) }, { key: 'assignmentCount', title: 'Users', dataType: 'number' },
+            { key: 'isActive', title: 'Status', render: (r: any) => <Badge tone={r.isActive ? 'success' : 'danger'}>{r.isActive ? 'Active' : 'Inactive'}</Badge> },
+            { key: '_actions', title: 'Actions', align: 'right', sortable: false, fixed: 'right', minWidth: 260, render: (r: any) => <div className="flex justify-end gap-1">
+              {can('role.assign_permission') && <button className="btn-soft btn-sm" onClick={() => nav(`/admin/roles/${r.id}/rights`)} title="Assign permissions"><Icon name="key" size={14} />Rights</button>}
+              {can('role.add') && !r.grantsAll && <button className="btn-light btn-sm" title="Clone" onClick={() => { setClone(r); setName(`${r.name} copy`); }}><Icon name="copy" size={14} /></button>}
+              {can('role.edit') && !r.isProtected && <button className="btn-light btn-sm" title="Edit" onClick={() => open(r)}><Icon name="edit" size={14} /></button>}
+              {can('role.edit') && !r.isProtected && <button className="btn-light btn-sm" onClick={() => toggle.mutate(r)}>{r.isActive ? 'Deactivate' : 'Activate'}</button>}
+              {can('role.delete') && !r.isSystem && <button className="btn-light btn-sm text-danger" title="Delete" onClick={() => setDel(r)}><Icon name="trash" size={14} /></button>}</div> }]} />)}
       </div>
       <Modal open={!!edit} onClose={() => setEdit(null)} title={edit?.id ? 'Edit role' : 'Add role'} footer={<><button className="btn-light" onClick={() => setEdit(null)}>Cancel</button><button className="btn-primary" disabled={!name.trim() || save.isPending} onClick={() => save.mutate()}>Save</button></>}>
         <Field label="Role name" required><input className="input" value={name} onChange={(e) => setName(e.target.value)} maxLength={120} disabled={!!edit?.isSystem} /></Field>
