@@ -1,8 +1,8 @@
 const request = require('supertest');
-const { createApp } = require('../src/app');
-const { sequelize } = require('../src/db/models');
-const { platformDb } = require('../src/db/platform');
-const { outbox } = require('../src/services/sms');
+const { createApp } = require('../app/app');
+const { sequelize } = require('../app/db/models');
+const { platformDb } = require('../app/db/platform');
+const { outbox } = require('../app/helpers/sms');
 const { createOrg, addUser, cleanup, createAdmin } = require('./fixtures');
 
 const app = createApp();

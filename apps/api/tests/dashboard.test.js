@@ -1,6 +1,6 @@
 const request = require('supertest');
-const { createApp } = require('../src/app');
-const { sequelize } = require('../src/db/models');
+const { createApp } = require('../app/app');
+const { sequelize } = require('../app/db/models');
 const { createOrg, addUser, cleanup } = require('./fixtures');
 const app = createApp(); let A; let B; let plain;
 const get = (H) => request(app).get('/api/v1/dashboard').set(H);

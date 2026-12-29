@@ -1,6 +1,6 @@
 const crypto = require('crypto');
-const { sequelize, User, Organization, OrganizationMember } = require('../src/db/models');
-const { applyContext } = require('../src/db/tenant');
+const { sequelize, User, Organization, OrganizationMember } = require('../app/db/models');
+const { applyContext } = require('../app/db/tenant');
 
 const ROLLBACK = Symbol('rollback');
 /** Run fn inside a transaction that is ALWAYS rolled back, so tests leave no data in Neon. */

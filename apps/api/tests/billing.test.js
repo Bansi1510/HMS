@@ -1,15 +1,15 @@
 const crypto = require('crypto');
 const request = require('supertest');
-const { createApp } = require('../src/app');
-const config = require('../src/config');
-const { sequelize } = require('../src/db/models');
-const { platformDb } = require('../src/db/platform');
-const { withTenant } = require('../src/db/tenant');
-const { outbox } = require('../src/services/sms');
-const razorpay = require('../src/services/razorpay');
-const core = require('../src/modules/billing/billing.core');
-const payments = require('../src/modules/billing/payments.platform');
-const { priceInvoice, unusedCredit, paise } = require('../src/modules/billing/money');
+const { createApp } = require('../app/app');
+const config = require('../config');
+const { sequelize } = require('../app/db/models');
+const { platformDb } = require('../app/db/platform');
+const { withTenant } = require('../app/db/tenant');
+const { outbox } = require('../app/helpers/sms');
+const razorpay = require('../app/helpers/razorpay');
+const core = require('../app/routes_controller/billing/billing.core');
+const payments = require('../app/routes_controller/billing/payments.platform');
+const { priceInvoice, unusedCredit, paise } = require('../app/routes_controller/billing/money');
 const { createOrg, addUser, setSubscription, cleanup, createAdmin } = require('./fixtures');
 
 const app = createApp();
@@ -275,7 +275,7 @@ describe('plan limits and feature gating', () => {
     expect(await groups(s, 'starter')).toEqual(expect.arrayContaining(['administration', 'subscription']));
   });
   test('allowed groups are computed from the plan flags (always-on groups cannot be switched off)', () => {
-    const plans = require('../src/modules/billing/plan.service');
+    const plans = require('../app/routes_controller/billing/plan.service');
     const g = plans.allowedGroups({ limits: {}, flags: { 'group.mess': false, 'group.staff': true } });
     expect(g.has('administration')).toBe(true); expect(g.has('mess')).toBe(false); expect(g.has('staff')).toBe(true);
   });
@@ -433,7 +433,7 @@ describe('platform billing admin', () => {
 });
 
 describe('payment proof upload (Cloudinary, mocked secret)', () => {
-  const cloudinary = require('../src/services/cloudinary');
+  const cloudinary = require('../app/helpers/cloudinary');
   let a; let b; let savedCl;
   beforeAll(async () => {
     savedCl = { ...config.cloudinary };

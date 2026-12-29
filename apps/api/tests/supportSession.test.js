@@ -1,8 +1,8 @@
 const request = require('supertest');
 const { Client } = require('pg');
-const { createApp } = require('../src/app');
-const { sequelize } = require('../src/db/models');
-const pw = require('../src/utils/password');
+const { createApp } = require('../app/app');
+const { sequelize } = require('../app/db/models');
+const pw = require('../utils/lib/password');
 const { createOrg, createAdmin, cleanup } = require('./fixtures');
 
 const app = createApp(); const PASS = 'Correct-Horse-9';

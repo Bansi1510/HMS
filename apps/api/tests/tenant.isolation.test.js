@@ -1,7 +1,7 @@
-const { sequelize, Organization, OrganizationMember, AuditLog } = require('../src/db/models');
+const { sequelize, Organization, OrganizationMember, AuditLog } = require('../app/db/models');
 const { sandbox, asOrg, seedTwoOrgs } = require('./helpers');
-const { BaseRepository } = require('../src/repositories/BaseRepository');
-const { withTenant } = require('../src/db/tenant');
+const { BaseRepository } = require('../app/db/repositories/BaseRepository');
+const { withTenant } = require('../app/db/tenant');
 const crypto = require('crypto');
 
 afterAll(() => sequelize.close());

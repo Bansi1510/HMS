@@ -1,4 +1,4 @@
-const { sequelize } = require('../src/db');
+const { sequelize } = require('../app/db');
 afterAll(() => sequelize.close());
 
 test('runtime role is non-owner and cannot bypass RLS', async () => {

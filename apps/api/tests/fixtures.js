@@ -2,10 +2,10 @@
 const crypto = require('crypto');
 const { Client } = require('pg');
 require('dotenv').config();
-const { sequelize, User, Organization, OrganizationMember, Role, UserRole } = require('../src/db/models');
-const { withTenant } = require('../src/db/tenant');
-const { signAccess } = require('../src/services/tokenService');
-const { provisionSystemRoles } = require('../src/modules/rbac/rbac.provision');
+const { sequelize, User, Organization, OrganizationMember, Role, UserRole } = require('../app/db/models');
+const { withTenant } = require('../app/db/tenant');
+const { signAccess } = require('../app/helpers/tokenService');
+const { provisionSystemRoles } = require('../app/routes_controller/rbac/rbac.provision');
 
 const created = { orgs: [], users: [], admins: [] };
 const mobile = () => '+9160' + String(Math.floor(Math.random() * 1e8)).padStart(8, '0');

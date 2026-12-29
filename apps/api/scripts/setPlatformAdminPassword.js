@@ -3,7 +3,7 @@
 // The password comes from the environment so it never appears in shell history or process lists. Min 12 chars, upper+lower+digit.
 require('dotenv').config();
 const { Client } = require('pg');
-const pw = require('../src/utils/password');
+const pw = require('../utils/lib/password');
 (async () => {
   const mobile = process.argv[2]; const password = process.env.PLATFORM_ADMIN_PASSWORD;
   if (!/^\+[1-9]\d{9,14}$/.test(mobile || '') || !pw.strong(password)) { console.error('Usage: PLATFORM_ADMIN_PASSWORD=<12+ chars, upper+lower+digit> node scripts/setPlatformAdminPassword.js +E164Mobile'); process.exit(1); }

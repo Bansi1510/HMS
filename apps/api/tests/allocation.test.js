@@ -1,7 +1,7 @@
 const request = require('supertest');
-const { createApp } = require('../src/app');
-const { sequelize } = require('../src/db/models');
-const { withTenant } = require('../src/db/tenant');
+const { createApp } = require('../app/app');
+const { sequelize } = require('../app/db/models');
+const { withTenant } = require('../app/db/tenant');
 const { createOrg, addUser, cleanup } = require('./fixtures');
 
 const app = createApp();

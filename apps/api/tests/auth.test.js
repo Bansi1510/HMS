@@ -1,9 +1,9 @@
 const request = require('supertest');
 const crypto = require('crypto');
-const { createApp } = require('../src/app');
-const { sequelize, Organization, OrganizationMember, User } = require('../src/db/models');
-const { outbox } = require('../src/services/sms');
-const { applyContext } = require('../src/db/tenant');
+const { createApp } = require('../app/app');
+const { sequelize, Organization, OrganizationMember, User } = require('../app/db/models');
+const { outbox } = require('../app/helpers/sms');
+const { applyContext } = require('../app/db/tenant');
 
 const app = createApp();
 const rnd = () => '+9170' + String(Math.floor(Math.random() * 1e8)).padStart(8, '0');

@@ -1,9 +1,9 @@
 const crypto = require('crypto');
 const request = require('supertest');
-const { createApp } = require('../src/app');
-const config = require('../src/config');
-const { sequelize } = require('../src/db/models');
-const { withTenant } = require('../src/db/tenant');
+const { createApp } = require('../app/app');
+const config = require('../config');
+const { sequelize } = require('../app/db/models');
+const { withTenant } = require('../app/db/tenant');
 const { createOrg, addUser, cleanup, setSubscription } = require('./fixtures');
 
 const app = createApp();

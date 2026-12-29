@@ -1,0 +1,61 @@
+// Resolves the tenant from the AUTHENTICATED token only; request body/query/headers are never trusted.
+// Verifies, on every request: active membership, active organization, and subscription state.
+const { withUser, applyContext } = require('../db/tenant');
+const { sequelize, OrganizationMember, Organization } = require('../db/models');
+const { QueryTypes } = require('sequelize');
+const { forbidden, unauthorized, AppError } = require('../../utils/lib/errors');
+const { effectiveStatus } = require('../routes_controller/billing/billing.core');
+const plans = require('../routes_controller/billing/plan.service');
+
+const BASE = '/api/v1';
+const SUBSCRIPTION_PATH = BASE + '/subscription';
+const FULL = new Set(['trialing', 'active']);
+
+/**
+ * Subscription gate (enforced on the server, never trusted to the UI):
+ *  - trialing/active: full access;  past_due (grace): read-only, except the subscription area;
+ *  - expired/cancelled/none: only the subscription area (which includes GET /subscription/organization) and /rbac/me.
+ */
+function gate(req, status) {
+  if (FULL.has(status)) return;
+  const url = req.originalUrl.split('?')[0];
+  if (url === SUBSCRIPTION_PATH || url.startsWith(SUBSCRIPTION_PATH + '/')) return;
+  if (status === 'past_due') {
+    if (req.method === 'GET' || req.method === 'HEAD') return;
+    throw new AppError(402, 'SUBSCRIPTION_PAST_DUE', 'Your subscription payment is overdue. The account is read-only until you renew.');
+  }
+  if (url === BASE + '/rbac/me') return;
+  throw new AppError(402, 'SUBSCRIPTION_EXPIRED', 'Your subscription has expired. Renew to continue.');
+}
+
+module.exports = async function tenantContext(req, _res, next) {
+  try {
+    const a = req.auth;
+    if (!a) throw unauthorized();
+    if (!a.organizationId) throw forbidden('No active organization selected');
+    const info = await withUser(a.userId, async (ctx) => {
+      const m = await OrganizationMember.findOne({ where: { userId: a.userId, organizationId: a.organizationId, status: 'active' }, transaction: ctx.transaction });
+      if (!m) return null;
+      await applyContext(ctx.transaction, { organizationId: a.organizationId });
+      const org = await Organization.findOne({ where: { id: a.organizationId }, transaction: ctx.transaction });
+      const [sub] = await sequelize.query(
+        'SELECT s.plan_id, s.status, s.trial_ends_at, s.current_period_end, s.grace_ends_at, s.cancel_at_period_end, p.updated_at AS plan_updated FROM organization_subscriptions s JOIN plans p ON p.id = s.plan_id WHERE s.organization_id = :o ORDER BY s.created_at DESC LIMIT 1',
+        { replacements: { o: a.organizationId }, type: QueryTypes.SELECT, transaction: ctx.transaction });
+      const features = sub ? await plans.loadFeatures(sub.plan_id, sequelize, ctx.transaction) : null;
+      return { m, org, sub, features };
+    });
+    if (!info || !info.org || info.org.status !== 'active') throw forbidden('Organization access denied');
+    const status = effectiveStatus(info.sub);
+    gate(req, status);
+    const full = FULL.has(status) || status === 'past_due';
+    req.tenant = {
+      organizationId: a.organizationId, userId: a.userId, impersonatedBy: a.impersonatedBy || null, membershipId: info.m.id, memberType: info.m.memberType,
+      orgVersion: info.org.authzVersion, memberVersion: info.m.authzVersion,
+      subscription: { status, planId: info.sub?.plan_id || null },
+      // Plan decides which feature groups exist for this org; when lapsed only the subscription area remains.
+      allowedGroups: full && info.features ? plans.allowedGroups(info.features) : new Set(['subscription']),
+      planKey: `${info.sub?.plan_id}:${info.sub ? new Date(info.sub.plan_updated).getTime() : 0}:${full ? 'f' : 'r'}`,
+    };
+    next();
+  } catch (e) { next(e); }
+};
