@@ -38,7 +38,7 @@ module.exports = {
 };
 `);
 w(`app/db/models/${kebab}.model.js`, `const { defineTenant, DataTypes: T } = require('./_define');
-module.exports = defineTenant('${model}', '${config.table}', { ${config.fields.map((f) => `${camel(f.col)}: T.${f.type}`).join(', ')}, createdBy: T.UUID }, { soft: ${config.soft} });
+module.exports = (sequelize) => defineTenant(sequelize, '${model}', '${config.table}', { ${config.fields.map((f) => `${camel(f.col)}: T.${f.type}`).join(', ')}, createdBy: T.UUID }, { soft: ${config.soft} });
 `);
 w(`app/routes_controller/${config.route}/lib/validation.js`, `const { z } = require('zod');
 const create = z.object({ ${config.fields.map((f) => `${camel(f.col)}: ${f.zod}${f.required ? '' : '.optional()'}`).join(', ')} }).strict();
