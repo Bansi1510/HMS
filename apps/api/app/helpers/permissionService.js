@@ -131,12 +131,23 @@ async function loadFromDb(ctx, membershipId, allowedGroups) {
   return new PermissionSet({ orgWide, byHostel, isOwner });
 }
 
+/** Every registered, non-reserved right held organization-wide (Super Admin support sessions). */
+function allRights() {
+  return new PermissionSet({
+    orgWide: new Set(listRegistered().filter((k) => !isReserved(k))),
+    byHostel: new Map(),
+    isOwner: true,
+  });
+}
+
 /** tenant = req.tenant ({organizationId, userId, membershipId, orgVersion, memberVersion}); ctx = withTenant ctx. */
 async function getPermissions(tenant, ctx) {
   const k = `${tenant.organizationId}:${tenant.membershipId}:${tenant.orgVersion}:${tenant.memberVersion}:${tenant.planKey || ''}`;
   const hit = cache.get(k);
   if (hit && hit.exp > Date.now()) return hit.set;
-  const set = await loadFromDb(ctx, tenant.membershipId, tenant.allowedGroups);
+  const set = tenant.impersonatedBy
+    ? allRights() // Super Admin support session: every registered right, org-wide, whatever the owner's role says
+    : await loadFromDb(ctx, tenant.membershipId, tenant.allowedGroups);
   if (cache.size >= MAX) cache.delete(cache.keys().next().value);
   cache.set(k, { set, exp: Date.now() + TTL_MS });
   return set;

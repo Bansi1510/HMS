@@ -107,3 +107,24 @@ test('a support session works inside the organization, is audited both sides, an
       .status,
   );
 }, 90000);
+
+test('a support session skips role permissions and the subscription lock', async () => {
+  const c = new Client({ connectionString: process.env.MIGRATION_DATABASE_URL });
+  await c.connect();
+  await c.query(
+    "UPDATE organization_subscriptions SET status='expired', current_period_end = now() - interval '30 days' WHERE organization_id=$1",
+    [A.id],
+  );
+  await c.end();
+  // the owner is locked out of normal work...
+  expect((await request(app).get('/api/v1/students').set(A.owner.H)).status).toBe(402);
+  // ...but a Super Admin support session is not, and holds every registered right
+  const r = await request(app)
+    .post(`/api/v1/platform/organizations/${A.id}/enter`)
+    .set(P(saTok))
+    .send({ reason: 'Checking an expired organization' });
+  const H = P(r.body.data.accessToken);
+  expect((await request(app).get('/api/v1/students').set(H)).status).toBe(200);
+  const me = await request(app).get('/api/v1/rbac/me').set(H);
+  expect(me.body.data.permissions.length).toBeGreaterThan(100);
+}, 90000);

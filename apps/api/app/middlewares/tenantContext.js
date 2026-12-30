@@ -74,9 +74,11 @@ module.exports = async function tenantContext(req, _res, next) {
     });
     if (!info || !info.org || info.org.status !== 'active')
       throw forbidden('Organization access denied');
+    // Super Admin support session (impersonatedBy): skips the subscription lock, plan gating and role permissions.
+    const support = !!a.impersonatedBy;
     const status = effectiveStatus(info.sub);
-    gate(req, status);
-    const full = FULL.has(status) || status === 'past_due';
+    if (!support) gate(req, status);
+    const full = support || FULL.has(status) || status === 'past_due';
     req.tenant = {
       organizationId: a.organizationId,
       userId: a.userId,
@@ -87,9 +89,14 @@ module.exports = async function tenantContext(req, _res, next) {
       memberVersion: info.m.authzVersion,
       subscription: { status, planId: info.sub?.plan_id || null },
       // Plan decides which feature groups exist for this org; when lapsed only the subscription area remains.
-      allowedGroups:
-        full && info.features ? plans.allowedGroups(info.features) : new Set(['subscription']),
-      planKey: `${info.sub?.plan_id}:${info.sub ? new Date(info.sub.plan_updated).getTime() : 0}:${full ? 'f' : 'r'}`,
+      allowedGroups: support
+        ? null
+        : full && info.features
+          ? plans.allowedGroups(info.features)
+          : new Set(['subscription']),
+      planKey: support
+        ? 'support'
+        : `${info.sub?.plan_id}:${info.sub ? new Date(info.sub.plan_updated).getTime() : 0}:${full ? 'f' : 'r'}`,
     };
     next();
   } catch (e) {
