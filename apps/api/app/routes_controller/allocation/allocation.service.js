@@ -1,12 +1,13 @@
 // Bed allocation (reserve → check-in → vacate / transfer) and security deposits. Sequelize models only.
 // Invariants (also enforced by the database): one live allocation per bed and per student; bed.status mirrors the allocation
 // (reserved|occupied); closed allocations never change; deposit ledger rows are append-only.
-const { Op, fn, literal, QueryTypes } = require('sequelize');
+const { Op, fn, literal } = require('sequelize');
 const { sequelize, Student, Bed, Room, RoomType, Hostel, BedAllocation, RoomTransfer, SecurityDeposit, DepositTransaction } = require('../../db/models');
 const { D, str } = require('../billing/money');
 const { financialYear } = require('../billing/periods');
 const { notFound, unprocessable, forbidden, conflict } = require('../../../utils/lib/errors');
 const { page, like, unique, audit, scopeOf, needHostel } = require('../../helpers/tenantSql');
+const { nextSequence } = require('../../db/dbFunctions');
 const { clean, inScope } = require('../../helpers/query');
 
 const LIVE = ['reserved', 'active'];
@@ -15,10 +16,7 @@ const t = (ctx) => ({ transaction: ctx.transaction });
 const lockRow = (ctx) => ({ transaction: ctx.transaction, lock: ctx.transaction.LOCK.UPDATE });
 /** Row access: a record with a hostel needs the right for that hostel; one without needs the org-wide right. */
 const needRow = (perms, key, hostelId) => { if (hostelId) needHostel(perms, key, hostelId); else if (!perms.can(key)) throw forbidden('Organization-wide permission is required for unassigned students'); };
-const nextNo = async (ctx, scope, prefix) => {
-  const [{ n }] = await sequelize.query('SELECT next_sequence(:o::uuid, :scope, :fy) AS n', { replacements: { o: ctx.organizationId, scope, fy: financialYear() }, type: QueryTypes.SELECT, transaction: ctx.transaction });
-  return `${prefix}/${financialYear()}/${String(n).padStart(5, '0')}`;
-};
+const nextNo = async (ctx, scope, prefix) => `${prefix}/${financialYear()}/${String(await nextSequence(ctx, scope, financialYear())).padStart(5, '0')}`;
 
 // =============== allocations ===============
 const ALLOC_INCLUDE = [

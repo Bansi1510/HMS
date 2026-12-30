@@ -1,17 +1,18 @@
 // Tenant-scoped transactions. RLS context is set with set_config(..., is_local=true) so it is
 // bound to the transaction and cannot leak across pooled connections (Neon PgBouncer, tx mode).
 const { sequelize } = require('.');
+const { setLocal } = require('./dbFunctions');
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 async function applyContext(t, { organizationId, userId }) {
   if (organizationId !== undefined && organizationId !== null) {
     if (!UUID_RE.test(organizationId)) throw new Error('Invalid organization id');
-    await sequelize.query("select set_config('app.org_id', :v, true)", { replacements: { v: organizationId }, transaction: t });
+    await setLocal(t, 'app.org_id', organizationId);
   }
   if (userId) {
     if (!UUID_RE.test(userId)) throw new Error('Invalid user id');
-    await sequelize.query("select set_config('app.user_id', :v, true)", { replacements: { v: userId }, transaction: t });
+    await setLocal(t, 'app.user_id', userId);
   }
 }
 

@@ -41,6 +41,8 @@ module.exports = (db) => {
   RoomTransfer.belongsTo(Student, { foreignKey: 'studentId', as: 'student' }); RoomTransfer.belongsTo(Bed, { foreignKey: 'fromBedId', as: 'fromBed' }); RoomTransfer.belongsTo(Bed, { foreignKey: 'toBedId', as: 'toBed' });
   SecurityDeposit.belongsTo(Student, { foreignKey: 'studentId', as: 'student' }); SecurityDeposit.hasMany(DepositTransaction, { foreignKey: 'depositId', as: 'entries' }); DepositTransaction.belongsTo(SecurityDeposit, { foreignKey: 'depositId', as: 'deposit' });
 
+  StudentDocument.belongsTo(FileAsset, { foreignKey: 'fileId', as: 'file' });
+
   // ---- Billing / platform ----
   Plan.hasMany(PlanFeature, { foreignKey: 'planId', as: 'features' }); PlanFeature.belongsTo(Plan, { foreignKey: 'planId', as: 'plan' });
   OrganizationSubscription.belongsTo(Plan, { foreignKey: 'planId', as: 'plan' }); OrganizationSubscription.belongsTo(Plan, { foreignKey: 'pendingPlanId', as: 'pendingPlan' });
