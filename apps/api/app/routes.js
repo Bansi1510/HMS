@@ -9,5 +9,6 @@ module.exports = (v1) => {
   v1.use(require('./routes_controller/infrastructure/infra.routes')); // hostel infrastructure (paths declared inside)
   v1.use(require('./routes_controller/students/students.routes')); // students, guardians, admissions, documents
   v1.use(require('./routes_controller/allocation/allocation.routes'));
+  v1.use(require('./routes_controller/finance/finance.routes'));
   v1.use(require('./routes_controller/dashboard/dashboard.routes')); // role-filtered dashboard insights
 };

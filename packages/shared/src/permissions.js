@@ -40,6 +40,12 @@ const IMPLEMENTED_MODULES = new Set([
   'student_document',
   'allocation',
   'deposit',
+  'fee_category',
+  'fee_structure',
+  'fee_invoice',
+  'fee_payment',
+  'fine',
+  'expense',
 ]);
 const extra = new Set(); // for tests / dynamic registration
 

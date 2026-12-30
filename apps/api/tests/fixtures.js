@@ -150,10 +150,22 @@ async function cleanup() {
       'subscription_history',
       'payment_transactions',
       'subscription_invoices',
+      'fee_payments',
+      'fee_payment_allocations',
+      'fee_invoice_lines',
+      'fee_invoices',
     ];
     for (const t of guarded) await c.query(`ALTER TABLE ${t} DISABLE TRIGGER USER`);
     await c.query("DELETE FROM webhook_events WHERE event_id LIKE 'test-%'");
     for (const t of [
+      'fee_payment_allocations',
+      'fee_payments',
+      'fines',
+      'fee_invoice_lines',
+      'fee_invoices',
+      'expenses',
+      'fee_structures',
+      'fee_categories',
       'deposit_transactions',
       'security_deposits',
       'room_transfers',
