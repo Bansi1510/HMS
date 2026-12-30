@@ -78,6 +78,7 @@ const platformSandbox = async (fn) => {
 
 let SA, SUP, saH, supH;
 const saved = {};
+const RUN = String(Date.now()).slice(-8);
 let orderSeq = 0;
 beforeAll(async () => {
   saved.rz = { ...config.razorpay };
@@ -86,13 +87,11 @@ beforeAll(async () => {
     keySecret: 'secret',
     webhookSecret: SECRET,
   });
-  jest
-    .spyOn(razorpay, 'createOrder')
-    .mockImplementation(async ({ amountPaise, currency }) => ({
-      id: `order_test${Date.now()}${++orderSeq}`,
-      amount: amountPaise,
-      currency,
-    }));
+  jest.spyOn(razorpay, 'createOrder').mockImplementation(async ({ amountPaise, currency }) => ({
+    id: `order_test${Date.now()}${++orderSeq}`,
+    amount: amountPaise,
+    currency,
+  }));
   SA = await createAdmin('super_admin');
   SUP = await createAdmin('support');
   saH = await loginAdmin(SA);
@@ -193,14 +192,17 @@ describe('checkout + razorpay webhook', () => {
     expect(order.amount).toBe(294882);
   });
   test('webhook rejects a bad or missing signature and does not activate', async () => {
-    const ev = captured(order.orderId, 294882, 'pay_test_bad');
-    await hook(ev, 'test-evt-bad', 'deadbeef').expect(400);
-    await hook(ev, 'test-evt-none', '').expect(400);
+    const ev = captured(order.orderId, 294882, `pay_test_bad${RUN}`);
+    await hook(ev, `test-evt-bad${RUN}`, 'deadbeef').expect(400);
+    await hook(ev, `test-evt-none${RUN}`, '').expect(400);
     const cur = await T('get', '/subscription', org.owner.H);
     expect(cur.body.data.status).toBe('trialing');
   });
   test('amount mismatch is flagged and does NOT activate', async () => {
-    await hook(captured(order.orderId, 100, 'pay_test_short'), 'test-evt-mismatch').expect(200);
+    await hook(
+      captured(order.orderId, 100, `pay_test_short${RUN}`),
+      `test-evt-mismatch${RUN}`,
+    ).expect(200);
     const cur = await T('get', '/subscription', org.owner.H);
     expect(cur.body.data.status).toBe('trialing');
     const pays = await T('get', '/subscription/payments', org.owner.H);
@@ -211,26 +213,26 @@ describe('checkout + razorpay webhook', () => {
     // existing 'mismatch' payment no longer 'created' -> a fresh order is created
     expect(o2.body.data.orderId).not.toBe(order.orderId);
     await hook(
-      captured(o2.body.data.orderId, 294882, 'pay_test_usd', 'USD'),
-      'test-evt-usd',
+      captured(o2.body.data.orderId, 294882, `pay_test_usd${RUN}`, 'USD'),
+      `test-evt-usd${RUN}`,
     ).expect(200);
     expect((await T('get', '/subscription', org.owner.H)).body.data.status).toBe('trialing');
     order = (await T('post', `/subscription/invoices/${invoice.id}/pay/razorpay`, org.owner.H)).body
       .data;
   });
   test('valid signed capture activates the plan; replay is a no-op', async () => {
-    const ev = captured(order.orderId, 294882, 'pay_test_ok');
-    const r = await hook(ev, 'test-evt-ok');
+    const ev = captured(order.orderId, 294882, `pay_test_ok${RUN}`);
+    const r = await hook(ev, `test-evt-ok${RUN}`);
     expect(r.status).toBe(200);
     expect(r.body.data.status).toBe('processed');
     const cur = (await T('get', '/subscription', org.owner.H)).body.data;
     expect(cur.status).toBe('active');
     expect(cur.plan.code).toBe('standard');
     const end1 = cur.currentPeriodEnd;
-    const replay = await hook(ev, 'test-evt-ok');
+    const replay = await hook(ev, `test-evt-ok${RUN}`);
     expect(replay.body.data.duplicate).toBe(true);
     // same payment under a NEW event id must not extend the period twice either
-    await hook(ev, 'test-evt-ok-2').expect(200);
+    await hook(ev, `test-evt-ok-2${RUN}`).expect(200);
     expect((await T('get', '/subscription', org.owner.H)).body.data.currentPeriodEnd).toBe(end1);
     const inv = (await T('get', `/subscription/invoices/${invoice.id}`, org.owner.H)).body.data;
     expect(inv.status).toBe('paid');
@@ -464,7 +466,10 @@ describe('gate: past_due is read-only, expired is locked down', () => {
     expect(inv.kind).toBe('new');
     const o = (await T('post', `/subscription/invoices/${inv.id}/pay/razorpay`, ex.owner.H)).body
       .data;
-    await hook(captured(o.orderId, o.amount, 'pay_test_renew'), 'test-evt-renew').expect(200);
+    await hook(
+      captured(o.orderId, o.amount, `pay_test_renew${RUN}`),
+      `test-evt-renew${RUN}`,
+    ).expect(200);
     await T('get', '/organizations/branches', ex.owner.H).expect(200);
     expect((await T('get', '/subscription', ex.owner.H)).body.data.status).toBe('active');
   });
