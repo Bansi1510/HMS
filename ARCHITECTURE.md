@@ -103,4 +103,4 @@ apps/api
       ├─ index.js (or *.routes.js)  routes only
       └─ lib/ validation (zod) · controller (thin) · service (Sequelize data operations)
 ```
-Migration status: the allocation module is fully in the target shape (validation / controller / routes / ORM service). The remaining modules still contain some raw SQL and combine several resources per folder; they are being converted module by module (each step keeps the full test suite green).
+Data access: all modules use Sequelize models only (guarded by `tests/noRawSql.test.js`). Migrations use `queryInterface` through `app/db/migrationHelpers.js`; the few PostgreSQL features with no ORM API (extensions, SQL-bodied functions, RLS policies, grants) are isolated in `app/db/pgFeatures.js`. Several modules still combine multiple resources per folder; splitting them into per-resource folders is ongoing.

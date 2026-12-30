@@ -7,10 +7,41 @@ export default function RbacAudit() {
   return (
     <>
       <PageHeader title="Access Audit Log" trail={['Administration']} />
-      <div className="card">{q.isLoading ? <Skeleton /> : q.isError ? <ErrorState error={q.error} retry={() => void q.refetch()} /> : !q.data?.length ? <Empty /> : (
-        <Grid label="Access audit log" rows={q.data} columns={[
-          { key: 'created_at', title: 'When', width: 180, render: (l: any) => new Date(l.created_at).toLocaleString() }, { key: 'action', title: 'Action', render: (l: any) => <Badge>{l.action}</Badge> }, { key: 'entity', title: 'Entity' },
-          { key: 'after', title: 'Details', minWidth: 240, sortable: false, render: (l: any) => <span className="text-xs text-muted" title={JSON.stringify(l.after)}>{l.after ? JSON.stringify(l.after) : ''}</span> }]} />)}</div>
+      <div className="card">
+        {q.isLoading ? (
+          <Skeleton />
+        ) : q.isError ? (
+          <ErrorState error={q.error} retry={() => void q.refetch()} />
+        ) : !q.data?.length ? (
+          <Empty />
+        ) : (
+          <Grid
+            label="Access audit log"
+            rows={q.data}
+            columns={[
+              {
+                key: 'created_at',
+                title: 'When',
+                width: 180,
+                render: (l: any) => new Date(l.created_at).toLocaleString(),
+              },
+              { key: 'action', title: 'Action', render: (l: any) => <Badge>{l.action}</Badge> },
+              { key: 'entity', title: 'Entity' },
+              {
+                key: 'after',
+                title: 'Details',
+                minWidth: 240,
+                sortable: false,
+                render: (l: any) => (
+                  <span className="text-xs text-muted" title={JSON.stringify(l.after)}>
+                    {l.after ? JSON.stringify(l.after) : ''}
+                  </span>
+                ),
+              },
+            ]}
+          />
+        )}
+      </div>
     </>
   );
 }

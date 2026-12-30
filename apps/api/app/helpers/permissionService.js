@@ -1,8 +1,15 @@
 // Effective-permission engine. Default deny. A DB right only counts if its key is ALSO in the
 // code registry (@hms/shared isRegistered). Cached per (org, member, orgVersion, memberVersion), so
 // bumping a version (role/assignment change) invalidates instantly without cache scans.
-const { QueryTypes } = require('sequelize');
-const { sequelize } = require('../db/models');
+const { Op } = require('sequelize');
+const {
+  UserRole,
+  Role,
+  RolePermission,
+  PermissionRight,
+  PermissionModule,
+  PermissionGroup,
+} = require('../db/models');
 const { isRegistered, listRegistered, isReserved, groupOfModule } = require('@hms/shared');
 
 const TTL_MS = 5 * 60 * 1000;
@@ -10,7 +17,11 @@ const MAX = 5000;
 const cache = new Map();
 
 class PermissionSet {
-  constructor({ orgWide, byHostel, isOwner }) { this.orgWide = orgWide; this.byHostel = byHostel; this.isOwner = isOwner; }
+  constructor({ orgWide, byHostel, isOwner }) {
+    this.orgWide = orgWide;
+    this.byHostel = byHostel;
+    this.isOwner = isOwner;
+  }
   /** hostelId given: org-wide ∪ that hostel. anyScope: held in any scope (use with list filtering). else org-wide only. */
   can(key, { hostelId, anyScope } = {}) {
     if (!isRegistered(key)) return false; // unknown key => deny
@@ -19,32 +30,98 @@ class PermissionSet {
     if (anyScope) for (const s of this.byHostel.values()) if (s.has(key)) return true;
     return false;
   }
-  hostelIdsFor(key) { return [...this.byHostel].filter(([, s]) => s.has(key)).map(([h]) => h); }
+  hostelIdsFor(key) {
+    return [...this.byHostel].filter(([, s]) => s.has(key)).map(([h]) => h);
+  }
   /** Keys held org-wide (what the actor may delegate). */
-  keys() { return this.orgWide; }
-  anyKeys() { const all = new Set(this.orgWide); for (const s of this.byHostel.values()) s.forEach((k) => all.add(k)); return all; }
+  keys() {
+    return this.orgWide;
+  }
+  anyKeys() {
+    const all = new Set(this.orgWide);
+    for (const s of this.byHostel.values()) s.forEach((k) => all.add(k));
+    return all;
+  }
+}
+
+/** Active role assignments of a membership, flattened to { is_protected, grants_all, hostel_id, key } (key null for grants-all roles). */
+async function loadRows(ctx, membershipId) {
+  const t = { transaction: ctx.transaction };
+  const now = new Date();
+  const assignments = await UserRole.findAll({
+    where: {
+      membershipId,
+      revokedAt: null,
+      startsAt: { [Op.lte]: now },
+      [Op.or]: [{ endsAt: null }, { endsAt: { [Op.gt]: now } }],
+    },
+    include: [{ model: Role, as: 'role', required: true, where: { isActive: true } }],
+    ...t,
+  });
+  const roleIds = [...new Set(assignments.filter((a) => !a.role.grantsAll).map((a) => a.roleId))];
+  const grants = roleIds.length
+    ? await RolePermission.findAll({
+        where: { roleId: roleIds },
+        ...t,
+        include: [
+          {
+            model: PermissionRight,
+            as: 'right',
+            required: true,
+            where: { isActive: true, isEnforced: true },
+            include: [
+              {
+                model: PermissionModule,
+                as: 'module',
+                required: true,
+                where: { isActive: true },
+                include: [
+                  {
+                    model: PermissionGroup,
+                    as: 'group',
+                    required: true,
+                    where: { isActive: true },
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      })
+    : [];
+  const keysByRole = new Map();
+  for (const g of grants) {
+    if (!keysByRole.has(g.roleId)) keysByRole.set(g.roleId, []);
+    keysByRole.get(g.roleId).push(`${g.right.module.code}.${g.right.action}`);
+  }
+  const rows = [];
+  for (const a of assignments) {
+    const base = {
+      is_protected: a.role.isProtected,
+      grants_all: a.role.grantsAll,
+      hostel_id: a.hostelId,
+    };
+    if (a.role.grantsAll) rows.push({ ...base, key: null });
+    else for (const key of keysByRole.get(a.roleId) || []) rows.push({ ...base, key });
+  }
+  return rows;
 }
 
 async function loadFromDb(ctx, membershipId, allowedGroups) {
-  const rows = await sequelize.query(
-    `SELECT ro.is_protected, ro.grants_all, ur.hostel_id, (m.code || '.' || r.action) AS key
-       FROM user_roles ur
-       JOIN roles ro ON ro.id = ur.role_id AND ro.is_active
-       LEFT JOIN role_permissions rp ON rp.role_id = ro.id AND NOT ro.grants_all
-       LEFT JOIN permission_rights r ON r.id = rp.right_id AND r.is_active AND r.is_enforced
-       LEFT JOIN permission_modules m ON m.id = r.module_id AND m.is_active
-       LEFT JOIN permission_groups g ON g.id = m.group_id AND g.is_active
-      WHERE ur.membership_id = :membershipId AND ur.revoked_at IS NULL AND ur.starts_at <= now()
-        AND (ur.ends_at IS NULL OR ur.ends_at > now())
-        AND (ro.grants_all OR (r.id IS NOT NULL AND m.id IS NOT NULL AND g.id IS NOT NULL))`,
-    { replacements: { membershipId }, type: QueryTypes.SELECT, transaction: ctx.transaction });
-  const orgWide = new Set(); const byHostel = new Map(); let isOwner = false;
+  const rows = await loadRows(ctx, membershipId);
+  const orgWide = new Set();
+  const byHostel = new Map();
+  let isOwner = false;
   const add = (hostelId, key) => {
     if (!isRegistered(key) || isReserved(key)) return;
     // Plan gating: a module whose group isn't part of the org's plan grants nothing, whatever the role says.
-    if (allowedGroups && !allowedGroups.has(groupOfModule(key.slice(0, key.lastIndexOf('.'))))) return;
+    if (allowedGroups && !allowedGroups.has(groupOfModule(key.slice(0, key.lastIndexOf('.')))))
+      return;
     if (!hostelId) orgWide.add(key);
-    else { if (!byHostel.has(hostelId)) byHostel.set(hostelId, new Set()); byHostel.get(hostelId).add(key); }
+    else {
+      if (!byHostel.has(hostelId)) byHostel.set(hostelId, new Set());
+      byHostel.get(hostelId).add(key);
+    }
   };
   for (const r of rows) {
     if (r.is_protected && !r.hostel_id) isOwner = true;

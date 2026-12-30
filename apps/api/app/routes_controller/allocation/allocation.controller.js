@@ -7,7 +7,9 @@ module.exports = {
   listTransfers: handle((req, ctx) => svc.listTransfers(ctx, req.permissions, req.query)),
   getAllocation: handle((req, ctx) => svc.getAllocation(ctx, req.permissions, req.params.id)),
   allocate: handle((req, ctx) => svc.allocate(ctx, req.permissions, req.body), 201),
-  updateAllocation: handle((req, ctx) => svc.updateAllocation(ctx, req.permissions, req.params.id, req.body)),
+  updateAllocation: handle((req, ctx) =>
+    svc.updateAllocation(ctx, req.permissions, req.params.id, req.body),
+  ),
   checkIn: handle((req, ctx) => svc.checkIn(ctx, req.permissions, req.params.id)),
   cancel: handle((req, ctx) => svc.cancel(ctx, req.permissions, req.params.id, req.body)),
   vacate: handle((req, ctx) => svc.vacate(ctx, req.permissions, req.params.id, req.body)),

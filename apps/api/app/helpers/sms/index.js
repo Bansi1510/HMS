@@ -4,7 +4,9 @@ const logger = require('../../../utils/lib/logger');
 
 const outbox = []; // used by tests only
 const providers = {
-  memory: async (mobile, text) => { outbox.push({ mobile, text }); },
+  memory: async (mobile, text) => {
+    outbox.push({ mobile, text });
+  },
   console: async (mobile, text) => {
     if (config.isProd) throw new Error('SMS provider not configured for production');
     logger.warn({ mobile: mobile.slice(0, -4) + '****' }, `[DEV SMS] ${text}`);

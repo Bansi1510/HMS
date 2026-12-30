@@ -1,45 +1,82 @@
 'use strict';
-const { enableTenantRls, addUpdatedAtTrigger } = require('../migrationHelpers');
+const h = require('../migrationHelpers');
+const { id, uuid, str, text, int, bool, createdAt, updatedAt, orgId, createdBy, ts } = h;
+// Organization profile columns, branches, and per-organization menu overrides (College-ERP style Menu Order).
 module.exports = {
   async up(qi) {
     await qi.sequelize.transaction(async (tx) => {
-      const q = (s) => qi.sequelize.query(s, { transaction: tx });
-      await q(`ALTER TABLE organizations ADD COLUMN IF NOT EXISTS logo_file_id uuid, ADD COLUMN IF NOT EXISTS email varchar(255),
-               ADD COLUMN IF NOT EXISTS phone varchar(20), ADD COLUMN IF NOT EXISTS address text, ADD COLUMN IF NOT EXISTS city varchar(100),
-               ADD COLUMN IF NOT EXISTS state varchar(100), ADD COLUMN IF NOT EXISTS pincode varchar(10)`);
+      const add = (c, def) => qi.addColumn('organizations', c, def, { transaction: tx });
+      await add('logo_file_id', uuid());
+      await add('email', str(255));
+      await add('phone', str(20));
+      await add('address', text());
+      await add('city', str(100));
+      await add('state', str(100));
+      await add('pincode', str(10));
 
-      await q(`CREATE TABLE branches (
-        id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-        organization_id uuid NOT NULL REFERENCES organizations(id),
-        code varchar(30) NOT NULL, name varchar(150) NOT NULL,
-        address text, city varchar(100), state varchar(100), pincode varchar(10),
-        phone varchar(20), email varchar(255),
-        status varchar(20) NOT NULL DEFAULT 'active' CHECK (status IN ('active','inactive')),
-        created_by uuid REFERENCES users(id),
-        created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now(), deleted_at timestamptz,
-        UNIQUE (organization_id, id)
-      )`);
-      await q('CREATE UNIQUE INDEX branches_org_code_uq ON branches (organization_id, lower(code)) WHERE deleted_at IS NULL');
-      await addUpdatedAtTrigger(qi, 'branches', tx);
-      await enableTenantRls(qi, 'branches', tx);
+      await h.table(
+        qi,
+        tx,
+        'branches',
+        {
+          id,
+          organization_id: orgId,
+          code: str(30, { required: true }),
+          name: str(150, { required: true }),
+          address: text(),
+          city: str(100),
+          state: str(100),
+          pincode: str(10),
+          phone: str(20),
+          email: str(255),
+          status: str(20, { required: true, default: 'active' }),
+          created_by: createdBy,
+          created_at: createdAt,
+          updated_at: updatedAt,
+          deleted_at: ts(),
+        },
+        { checks: [['status', ['active', 'inactive']]], uniques: [['organization_id', 'id']] },
+      );
+      await h.index(
+        qi,
+        tx,
+        'branches',
+        'branches_org_code_uq',
+        ['organization_id', h.lower('code')],
+        { unique: true, where: h.live },
+      );
+      await h.addUpdatedAtTrigger(qi, 'branches', tx);
+      await h.enableTenantRls(qi, 'branches', tx);
 
-      // Menu Order (College-ERP style): per-organization label / icon / order / visibility overrides
-      // for any group or module of the catalogue. Rights are not menu items.
-      await q(`CREATE TABLE menu_overrides (
-        id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-        organization_id uuid NOT NULL REFERENCES organizations(id),
-        node_type varchar(10) NOT NULL CHECK (node_type IN ('group','module')),
-        node_id uuid NOT NULL,
-        label varchar(120), icon varchar(60), sort_order integer, is_active boolean,
-        created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now(),
-        UNIQUE (organization_id, node_type, node_id)
-      )`);
-      await addUpdatedAtTrigger(qi, 'menu_overrides', tx);
-      await enableTenantRls(qi, 'menu_overrides', tx);
+      await h.table(
+        qi,
+        tx,
+        'menu_overrides',
+        {
+          id,
+          organization_id: orgId,
+          node_type: str(10, { required: true }),
+          node_id: uuid({ required: true }),
+          label: str(120),
+          icon: str(60),
+          sort_order: int(),
+          is_active: bool(),
+          created_at: createdAt,
+          updated_at: updatedAt,
+        },
+        {
+          checks: [['node_type', ['group', 'module']]],
+          uniques: [['organization_id', 'node_type', 'node_id']],
+        },
+      );
+      await h.addUpdatedAtTrigger(qi, 'menu_overrides', tx);
+      await h.enableTenantRls(qi, 'menu_overrides', tx);
     });
   },
   async down(qi) {
-    await qi.sequelize.query('DROP TABLE IF EXISTS menu_overrides');
-    await qi.sequelize.query('DROP TABLE IF EXISTS branches');
+    await qi.dropTable('menu_overrides');
+    await qi.dropTable('branches');
+    for (const c of ['logo_file_id', 'email', 'phone', 'address', 'city', 'state', 'pincode'])
+      await qi.removeColumn('organizations', c);
   },
 };

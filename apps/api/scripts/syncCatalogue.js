@@ -1,42 +1,66 @@
-// Idempotent: upserts the SYSTEM permission catalogue (organization_id NULL) from packages/shared.
+// Idempotent: upserts the SYSTEM permission catalogue (organization_id NULL) from packages/shared. Sequelize models only.
 // Runs as the OWNER role (hms_app cannot write platform rows). Sets is_enforced from the code registry.
 // Re-run after every deploy / when a phase implements new modules.
 require('dotenv').config();
-const { Client } = require('pg');
 const { GROUPS, isRegistered } = require('@hms/shared');
 
 const title = (s) => s.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
-async function sync(client) {
+/** Find-or-create a system (organization-less) row by its natural key, then bring the other fields up to date. */
+async function upsert(Model, key, values, transaction) {
+  const row = await Model.findOne({ where: { organizationId: null, ...key }, transaction });
+  if (!row)
+    return Model.create(
+      { organizationId: null, isSystem: true, ...key, ...values },
+      { transaction },
+    );
+  return row.update(values, { transaction });
+}
+/** M = model set of an owner connection; transaction = the caller's transaction. */
+async function sync(M, transaction) {
   let gi = 0;
   for (const g of GROUPS) {
-    const { rows: [grow] } = await client.query(
-      `INSERT INTO permission_groups (organization_id, code, name, icon, sort_order, is_system) VALUES (NULL,$1,$2,$3,$4,true)
-       ON CONFLICT (COALESCE(organization_id,'00000000-0000-0000-0000-000000000000'::uuid), code) DO UPDATE SET name=EXCLUDED.name, icon=EXCLUDED.icon, sort_order=EXCLUDED.sort_order RETURNING id`,
-      [g.code, g.name, g.icon, ++gi * 10]);
+    const group = await upsert(
+      M.PermissionGroup,
+      { code: g.code },
+      { name: g.name, icon: g.icon, sortOrder: ++gi * 10 },
+      transaction,
+    );
     let mi = 0;
     for (const m of g.modules) {
-      const { rows: [mrow] } = await client.query(
-        `INSERT INTO permission_modules (organization_id, group_id, code, name, route_path, icon, sort_order, is_system) VALUES (NULL,$1,$2,$3,$4,$5,$6,true)
-         ON CONFLICT (COALESCE(organization_id,'00000000-0000-0000-0000-000000000000'::uuid), code) DO UPDATE SET group_id=EXCLUDED.group_id, name=EXCLUDED.name, route_path=EXCLUDED.route_path, icon=EXCLUDED.icon, sort_order=EXCLUDED.sort_order RETURNING id`,
-        [grow.id, m.code, m.name, m.route, m.icon, ++mi * 10]);
+      const mod = await upsert(
+        M.PermissionModule,
+        { code: m.code },
+        { groupId: group.id, name: m.name, routePath: m.route, icon: m.icon, sortOrder: ++mi * 10 },
+        transaction,
+      );
       let ai = 0;
       for (const a of m.actions) {
-        await client.query(
-          `INSERT INTO permission_rights (organization_id, module_id, action, name, sort_order, is_system, is_enforced) VALUES (NULL,$1,$2,$3,$4,true,$5)
-           ON CONFLICT (COALESCE(organization_id,'00000000-0000-0000-0000-000000000000'::uuid), module_id, action) DO UPDATE SET is_enforced=EXCLUDED.is_enforced, name=EXCLUDED.name`,
-          [mrow.id, a, title(a), ++ai * 10, isRegistered(`${m.code}.${a}`)]);
+        await upsert(
+          M.PermissionRight,
+          { moduleId: mod.id, action: a },
+          { name: title(a), sortOrder: ++ai * 10, isEnforced: isRegistered(`${m.code}.${a}`) },
+          transaction,
+        );
       }
     }
   }
 }
 module.exports = { sync };
 if (require.main === module) {
+  const { connectOwner } = require('../app/db/standalone');
   (async () => {
-    const c = new Client({ connectionString: process.env.MIGRATION_DATABASE_URL });
-    await c.connect();
-    await c.query('BEGIN'); await sync(c); await c.query('COMMIT');
-    const { rows } = await c.query('select (select count(*) from permission_groups where organization_id is null) g, (select count(*) from permission_modules where organization_id is null) m, (select count(*) from permission_rights where organization_id is null) r, (select count(*) from permission_rights where organization_id is null and is_enforced) e');
-    console.log('catalogue synced', rows[0]);
-    await c.end();
-  })().catch((e) => { console.error(e.message); process.exit(1); });
+    const { sequelize, M } = connectOwner();
+    await sequelize.transaction((t) => sync(M, t));
+    const where = { organizationId: null };
+    console.log('catalogue synced', {
+      g: await M.PermissionGroup.count({ where }),
+      m: await M.PermissionModule.count({ where }),
+      r: await M.PermissionRight.count({ where }),
+      e: await M.PermissionRight.count({ where: { ...where, isEnforced: true } }),
+    });
+    await sequelize.close();
+  })().catch((e) => {
+    console.error(e.message);
+    process.exit(1);
+  });
 }

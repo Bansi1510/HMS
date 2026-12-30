@@ -1,14 +1,20 @@
 'use strict';
+const { T, text, int, ts } = require('../migrationHelpers');
 // Optional password login for platform admins (OTP login keeps working). Only a salted scrypt hash is stored.
+const COLUMNS = {
+  password_hash: text(),
+  password_set_at: ts(),
+  failed_logins: int({ required: true, default: 0 }),
+  locked_until: ts(),
+};
 module.exports = {
   async up(qi) {
-    await qi.sequelize.query(`ALTER TABLE platform_admins
-      ADD COLUMN IF NOT EXISTS password_hash text,
-      ADD COLUMN IF NOT EXISTS password_set_at timestamptz,
-      ADD COLUMN IF NOT EXISTS failed_logins int NOT NULL DEFAULT 0,
-      ADD COLUMN IF NOT EXISTS locked_until timestamptz`);
+    await qi.sequelize.transaction(async (transaction) => {
+      for (const [name, def] of Object.entries(COLUMNS))
+        await qi.addColumn('platform_admins', name, def, { transaction });
+    });
   },
   async down(qi) {
-    await qi.sequelize.query('ALTER TABLE platform_admins DROP COLUMN IF EXISTS password_hash, DROP COLUMN IF EXISTS password_set_at, DROP COLUMN IF EXISTS failed_logins, DROP COLUMN IF EXISTS locked_until');
+    for (const name of Object.keys(COLUMNS)) await qi.removeColumn('platform_admins', name);
   },
 };

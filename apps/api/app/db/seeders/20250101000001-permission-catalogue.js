@@ -1,14 +1,19 @@
 'use strict';
 // System permission catalogue (groups > modules > rights) from packages/shared. Idempotent: safe to run on every deploy.
 require('dotenv').config();
-const { Client } = require('pg');
+const { connectOwner } = require('../standalone');
 const { sync } = require('../../../scripts/syncCatalogue');
 
 module.exports = {
   async up() {
-    const c = new Client({ connectionString: process.env.MIGRATION_DATABASE_URL });
-    await c.connect();
-    try { await c.query('BEGIN'); await sync(c); await c.query('COMMIT'); } catch (e) { await c.query('ROLLBACK'); throw e; } finally { await c.end(); }
+    const { sequelize, M } = connectOwner();
+    try {
+      await sequelize.transaction((t) => sync(M, t));
+    } finally {
+      await sequelize.close();
+    }
   },
-  async down() { /* catalogue rows are referenced by role grants; never removed by a seeder */ },
+  async down() {
+    /* catalogue rows are referenced by role grants; never removed by a seeder */
+  },
 };

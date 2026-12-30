@@ -1,236 +1,589 @@
 'use strict';
-const { enableTenantRls, addUpdatedAtTrigger, makeImmutable } = require('../migrationHelpers');
+const h = require('../migrationHelpers');
+const {
+  T,
+  Op,
+  literal,
+  id,
+  uuid,
+  str,
+  chr,
+  text,
+  int,
+  bool,
+  json,
+  date,
+  num,
+  ts,
+  col,
+  createdAt,
+  updatedAt,
+  orgId,
+  createdBy,
+  pg,
+} = h;
+// Billing: plans (platform catalogue), subscriptions, invoices, payments, manual payments, ledger, webhooks, number sequences, file assets.
+// Default plans are seeded by app/db/seeders/20250101000002-default-plans.js (not here).
+const gte0 = (f) => ({ fields: [f], where: { [f]: { [Op.gte]: 0 } } });
+const money = (o) => num(14, 2, o);
 
 module.exports = {
   async up(qi) {
     await qi.sequelize.transaction(async (tx) => {
-      const q = (s) => qi.sequelize.query(s, { transaction: tx });
+      const schema = await pg.currentSchema(qi, tx);
 
       // ---------------- platform-managed catalogue ----------------
-      await q(`CREATE TABLE plans (
-        id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-        code varchar(40) NOT NULL UNIQUE, name varchar(100) NOT NULL, description text,
-        price_monthly numeric(14,2) NOT NULL CHECK (price_monthly >= 0),
-        price_yearly numeric(14,2) NOT NULL CHECK (price_yearly >= 0),
-        currency char(3) NOT NULL DEFAULT 'INR',
-        tax_percent numeric(5,2) NOT NULL DEFAULT 18 CHECK (tax_percent >= 0 AND tax_percent <= 100),
-        trial_days integer NOT NULL DEFAULT 0 CHECK (trial_days >= 0),
-        is_active boolean NOT NULL DEFAULT true, is_public boolean NOT NULL DEFAULT true,
-        is_trial_default boolean NOT NULL DEFAULT false, sort_order integer NOT NULL DEFAULT 0,
-        created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now())`);
-      await q('CREATE UNIQUE INDEX plans_one_trial_default ON plans (is_trial_default) WHERE is_trial_default');
-      await q(`CREATE TABLE plan_features (
-        id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-        plan_id uuid NOT NULL REFERENCES plans(id) ON DELETE CASCADE,
-        feature_key varchar(80) NOT NULL,
-        kind varchar(10) NOT NULL CHECK (kind IN ('flag','limit')),
-        bool_value boolean, int_value integer CHECK (int_value IS NULL OR int_value >= 0),
-        UNIQUE (plan_id, feature_key),
-        CHECK ((kind = 'flag' AND bool_value IS NOT NULL) OR kind = 'limit'))`); // limit with NULL int_value = unlimited
-      await addUpdatedAtTrigger(qi, 'plans', tx);
+      await h.table(
+        qi,
+        tx,
+        'plans',
+        {
+          id,
+          code: str(40, { required: true, unique: true }),
+          name: str(100, { required: true }),
+          description: text(),
+          price_monthly: money({ required: true }),
+          price_yearly: money({ required: true }),
+          currency: chr(3, { required: true, default: 'INR' }),
+          tax_percent: num(5, 2, { required: true, default: 18 }),
+          trial_days: int({ required: true, default: 0 }),
+          is_active: bool({ required: true, default: true }),
+          is_public: bool({ required: true, default: true }),
+          is_trial_default: bool({ required: true, default: false }),
+          sort_order: int({ required: true, default: 0 }),
+          created_at: createdAt,
+          updated_at: updatedAt,
+        },
+        {
+          checks: [
+            gte0('price_monthly'),
+            gte0('price_yearly'),
+            gte0('trial_days'),
+            { fields: ['tax_percent'], where: { tax_percent: { [Op.between]: [0, 100] } } },
+          ],
+        },
+      );
+      await h.index(qi, tx, 'plans', 'plans_one_trial_default', ['is_trial_default'], {
+        unique: true,
+        where: { is_trial_default: true },
+      });
+      await h.table(
+        qi,
+        tx,
+        'plan_features',
+        {
+          id,
+          plan_id: uuid({ required: true, ref: 'plans', onDelete: 'CASCADE' }),
+          feature_key: str(80, { required: true }),
+          kind: str(10, { required: true }),
+          bool_value: bool(),
+          int_value: int(),
+        },
+        {
+          uniques: [['plan_id', 'feature_key']],
+          checks: [
+            ['kind', ['flag', 'limit']],
+            {
+              fields: ['int_value'],
+              where: { [Op.or]: [{ int_value: null }, { int_value: { [Op.gte]: 0 } }] },
+            },
+            // a limit with NULL int_value = unlimited
+            {
+              fields: ['kind', 'bool_value'],
+              where: {
+                [Op.or]: [
+                  { [Op.and]: [{ kind: 'flag' }, { bool_value: { [Op.ne]: null } }] },
+                  { kind: 'limit' },
+                ],
+              },
+            },
+          ],
+        },
+      );
+      await h.addUpdatedAtTrigger(qi, 'plans', tx);
 
       // ---------------- tenant subscription data ----------------
-      await q(`CREATE TABLE organization_subscriptions (
-        id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-        organization_id uuid NOT NULL REFERENCES organizations(id),
-        plan_id uuid NOT NULL REFERENCES plans(id),
-        status varchar(12) NOT NULL CHECK (status IN ('trialing','active','past_due','expired','cancelled')),
-        billing_cycle varchar(10) CHECK (billing_cycle IN ('monthly','yearly')),
-        trial_ends_at timestamptz,
-        current_period_start timestamptz NOT NULL DEFAULT now(),
-        current_period_end timestamptz NOT NULL,
-        grace_ends_at timestamptz,
-        cancel_at_period_end boolean NOT NULL DEFAULT false,
-        cancelled_at timestamptz,
-        pending_plan_id uuid REFERENCES plans(id),
-        created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now(),
-        UNIQUE (organization_id, id))`);
-      await q(`CREATE UNIQUE INDEX org_one_live_subscription ON organization_subscriptions (organization_id) WHERE status IN ('trialing','active','past_due')`);
-      await q('CREATE INDEX org_subs_period_idx ON organization_subscriptions (status, current_period_end)');
+      await h.table(
+        qi,
+        tx,
+        'organization_subscriptions',
+        {
+          id,
+          organization_id: orgId,
+          plan_id: uuid({ required: true, ref: 'plans' }),
+          status: str(12, { required: true }),
+          billing_cycle: str(10),
+          trial_ends_at: ts(),
+          current_period_start: createdAt,
+          current_period_end: ts({ required: true }),
+          grace_ends_at: ts(),
+          cancel_at_period_end: bool({ required: true, default: false }),
+          cancelled_at: ts(),
+          pending_plan_id: uuid({ ref: 'plans' }),
+          created_at: createdAt,
+          updated_at: updatedAt,
+        },
+        {
+          checks: [
+            ['status', ['trialing', 'active', 'past_due', 'expired', 'cancelled']],
+            ['billing_cycle', ['monthly', 'yearly']],
+          ],
+          uniques: [['organization_id', 'id']],
+        },
+      );
+      await h.index(
+        qi,
+        tx,
+        'organization_subscriptions',
+        'org_one_live_subscription',
+        ['organization_id'],
+        { unique: true, where: { status: { [Op.in]: ['trialing', 'active', 'past_due'] } } },
+      );
+      await h.index(qi, tx, 'organization_subscriptions', 'org_subs_period_idx', [
+        'status',
+        'current_period_end',
+      ]);
 
-      await q(`CREATE TABLE subscription_history (
-        id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-        organization_id uuid NOT NULL REFERENCES organizations(id),
-        subscription_id uuid NOT NULL,
-        event varchar(40) NOT NULL,
-        from_plan_id uuid, to_plan_id uuid, from_status varchar(12), to_status varchar(12),
-        detail jsonb, actor_type varchar(10) NOT NULL DEFAULT 'system', actor_id uuid,
-        created_at timestamptz NOT NULL DEFAULT now(),
-        FOREIGN KEY (organization_id, subscription_id) REFERENCES organization_subscriptions (organization_id, id))`);
-      await q('CREATE INDEX sub_history_idx ON subscription_history (organization_id, created_at DESC)');
+      await h.table(
+        qi,
+        tx,
+        'subscription_history',
+        {
+          id,
+          organization_id: orgId,
+          subscription_id: uuid({ required: true }),
+          event: str(40, { required: true }),
+          from_plan_id: uuid(),
+          to_plan_id: uuid(),
+          from_status: str(12),
+          to_status: str(12),
+          detail: json(),
+          actor_type: str(10, { required: true, default: 'system' }),
+          actor_id: uuid(),
+          created_at: createdAt,
+        },
+        {
+          fks: [
+            { fields: ['organization_id', 'subscription_id'], table: 'organization_subscriptions' },
+          ],
+        },
+      );
+      await h.index(qi, tx, 'subscription_history', 'sub_history_idx', [
+        'organization_id',
+        h.desc('created_at'),
+      ]);
 
-      await q(`CREATE TABLE subscription_invoices (
-        id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-        organization_id uuid NOT NULL REFERENCES organizations(id),
-        subscription_id uuid NOT NULL,
-        invoice_number varchar(40) NOT NULL UNIQUE,
-        plan_id uuid NOT NULL REFERENCES plans(id),
-        kind varchar(10) NOT NULL CHECK (kind IN ('new','renewal','upgrade','downgrade')),
-        billing_cycle varchar(10) NOT NULL CHECK (billing_cycle IN ('monthly','yearly')),
-        period_start timestamptz NOT NULL, period_end timestamptz NOT NULL,
-        list_price numeric(14,2) NOT NULL CHECK (list_price >= 0),
-        credit_amount numeric(14,2) NOT NULL DEFAULT 0 CHECK (credit_amount >= 0),
-        subtotal numeric(14,2) NOT NULL CHECK (subtotal >= 0),
-        tax_percent numeric(5,2) NOT NULL, tax_amount numeric(14,2) NOT NULL CHECK (tax_amount >= 0),
-        total numeric(14,2) NOT NULL CHECK (total >= 0),
-        currency char(3) NOT NULL DEFAULT 'INR',
-        status varchar(10) NOT NULL DEFAULT 'issued' CHECK (status IN ('issued','paid','void')),
-        issued_at timestamptz NOT NULL DEFAULT now(), due_at timestamptz, paid_at timestamptz,
-        created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now(),
-        FOREIGN KEY (organization_id, subscription_id) REFERENCES organization_subscriptions (organization_id, id),
-        UNIQUE (organization_id, id),
-        CHECK (subtotal = list_price - credit_amount), CHECK (total = subtotal + tax_amount),
-        CHECK (period_end > period_start))`);
-      await q('CREATE INDEX sub_invoices_org_idx ON subscription_invoices (organization_id, issued_at DESC)');
+      await h.table(
+        qi,
+        tx,
+        'subscription_invoices',
+        {
+          id,
+          organization_id: orgId,
+          subscription_id: uuid({ required: true }),
+          invoice_number: str(40, { required: true, unique: true }),
+          plan_id: uuid({ required: true, ref: 'plans' }),
+          kind: str(10, { required: true }),
+          billing_cycle: str(10, { required: true }),
+          period_start: ts({ required: true }),
+          period_end: ts({ required: true }),
+          list_price: money({ required: true }),
+          credit_amount: money({ required: true, default: 0 }),
+          subtotal: money({ required: true }),
+          tax_percent: num(5, 2, { required: true }),
+          tax_amount: money({ required: true }),
+          total: money({ required: true }),
+          currency: chr(3, { required: true, default: 'INR' }),
+          status: str(10, { required: true, default: 'issued' }),
+          issued_at: createdAt,
+          due_at: ts(),
+          paid_at: ts(),
+          created_at: createdAt,
+          updated_at: updatedAt,
+        },
+        {
+          fks: [
+            { fields: ['organization_id', 'subscription_id'], table: 'organization_subscriptions' },
+          ],
+          uniques: [['organization_id', 'id']],
+          checks: [
+            ['kind', ['new', 'renewal', 'upgrade', 'downgrade']],
+            ['billing_cycle', ['monthly', 'yearly']],
+            ['status', ['issued', 'paid', 'void']],
+            gte0('list_price'),
+            gte0('credit_amount'),
+            gte0('subtotal'),
+            gte0('tax_amount'),
+            gte0('total'),
+            {
+              fields: ['subtotal'],
+              where: { subtotal: { [Op.eq]: literal('list_price - credit_amount') } },
+            },
+            { fields: ['total'], where: { total: { [Op.eq]: literal('subtotal + tax_amount') } } },
+            { fields: ['period_end'], where: { period_end: { [Op.gt]: literal('period_start') } } },
+          ],
+        },
+      );
+      await h.index(qi, tx, 'subscription_invoices', 'sub_invoices_org_idx', [
+        'organization_id',
+        h.desc('issued_at'),
+      ]);
       // Issued invoices are immutable except issued -> paid|void (+ paid_at). Corrections = new invoice / void.
-      await q(`CREATE OR REPLACE FUNCTION hms_invoice_guard() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN
+      await h.fnCreate(qi, tx, {
+        name: 'hms_invoice_guard',
+        returns: 'trigger',
+        language: 'plpgsql',
+        body: `BEGIN
         IF OLD.status <> 'issued' THEN RAISE EXCEPTION 'invoice % is final (%)', OLD.invoice_number, OLD.status; END IF;
         IF NEW.organization_id <> OLD.organization_id OR NEW.subscription_id <> OLD.subscription_id OR NEW.invoice_number <> OLD.invoice_number
            OR NEW.plan_id <> OLD.plan_id OR NEW.kind <> OLD.kind OR NEW.billing_cycle <> OLD.billing_cycle OR NEW.period_start <> OLD.period_start
            OR NEW.period_end <> OLD.period_end OR NEW.list_price <> OLD.list_price OR NEW.credit_amount <> OLD.credit_amount OR NEW.subtotal <> OLD.subtotal
            OR NEW.tax_percent <> OLD.tax_percent OR NEW.tax_amount <> OLD.tax_amount OR NEW.total <> OLD.total OR NEW.currency <> OLD.currency
         THEN RAISE EXCEPTION 'invoice amounts are immutable'; END IF;
-        RETURN NEW; END $$`);
-      await q('CREATE TRIGGER trg_invoice_guard BEFORE UPDATE ON subscription_invoices FOR EACH ROW EXECUTE FUNCTION hms_invoice_guard()');
-      await q(`CREATE OR REPLACE FUNCTION hms_no_delete() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'DELETE on % is not allowed', TG_TABLE_NAME; END $$`);
-      await q('CREATE TRIGGER trg_invoice_nodelete BEFORE DELETE ON subscription_invoices FOR EACH ROW EXECUTE FUNCTION hms_no_delete()');
+        RETURN NEW; END`,
+      });
+      await h.trigger(
+        qi,
+        tx,
+        'subscription_invoices',
+        'trg_invoice_guard',
+        'before',
+        ['update'],
+        'hms_invoice_guard',
+      );
+      await h.fnCreate(qi, tx, {
+        name: 'hms_no_delete',
+        returns: 'trigger',
+        language: 'plpgsql',
+        body: "BEGIN RAISE EXCEPTION 'DELETE on % is not allowed', TG_TABLE_NAME; END",
+      });
+      await h.trigger(
+        qi,
+        tx,
+        'subscription_invoices',
+        'trg_invoice_nodelete',
+        'before',
+        ['delete'],
+        'hms_no_delete',
+      );
 
-      await q(`CREATE TABLE subscription_payments (
-        id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-        organization_id uuid NOT NULL REFERENCES organizations(id),
-        invoice_id uuid NOT NULL,
-        method varchar(10) NOT NULL CHECK (method IN ('razorpay','manual')),
-        amount numeric(14,2) NOT NULL CHECK (amount > 0), currency char(3) NOT NULL DEFAULT 'INR',
-        status varchar(20) NOT NULL CHECK (status IN ('created','pending_verification','succeeded','failed','rejected','mismatch')),
-        razorpay_order_id varchar(60) UNIQUE, razorpay_payment_id varchar(60) UNIQUE,
-        failure_reason varchar(200), created_by uuid REFERENCES users(id), paid_at timestamptz,
-        created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now(),
-        FOREIGN KEY (organization_id, invoice_id) REFERENCES subscription_invoices (organization_id, id),
-        UNIQUE (organization_id, id))`);
-      await q('CREATE INDEX sub_payments_invoice_idx ON subscription_payments (organization_id, invoice_id)');
-      await addUpdatedAtTrigger(qi, 'subscription_payments', tx);
-      await addUpdatedAtTrigger(qi, 'subscription_invoices', tx);
-      await addUpdatedAtTrigger(qi, 'organization_subscriptions', tx);
+      await h.table(
+        qi,
+        tx,
+        'subscription_payments',
+        {
+          id,
+          organization_id: orgId,
+          invoice_id: uuid({ required: true }),
+          method: str(10, { required: true }),
+          amount: money({ required: true }),
+          currency: chr(3, { required: true, default: 'INR' }),
+          status: str(20, { required: true }),
+          razorpay_order_id: str(60, { unique: true }),
+          razorpay_payment_id: str(60, { unique: true }),
+          failure_reason: str(200),
+          created_by: createdBy,
+          paid_at: ts(),
+          created_at: createdAt,
+          updated_at: updatedAt,
+        },
+        {
+          fks: [{ fields: ['organization_id', 'invoice_id'], table: 'subscription_invoices' }],
+          uniques: [['organization_id', 'id']],
+          checks: [
+            ['method', ['razorpay', 'manual']],
+            { fields: ['amount'], where: { amount: { [Op.gt]: 0 } } },
+            [
+              'status',
+              ['created', 'pending_verification', 'succeeded', 'failed', 'rejected', 'mismatch'],
+            ],
+          ],
+        },
+      );
+      await h.index(qi, tx, 'subscription_payments', 'sub_payments_invoice_idx', [
+        'organization_id',
+        'invoice_id',
+      ]);
+      for (const t of [
+        'subscription_payments',
+        'subscription_invoices',
+        'organization_subscriptions',
+      ])
+        await h.addUpdatedAtTrigger(qi, t, tx);
 
-      await q(`CREATE TABLE manual_payment_requests (
-        id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-        organization_id uuid NOT NULL REFERENCES organizations(id),
-        payment_id uuid NOT NULL, invoice_id uuid NOT NULL,
-        reference varchar(100) NOT NULL, amount numeric(14,2) NOT NULL CHECK (amount > 0),
-        paid_on date NOT NULL, proof_file_id uuid, note varchar(300),
-        status varchar(10) NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','approved','rejected')),
-        reviewed_by uuid REFERENCES platform_admins(id), reviewed_at timestamptz, review_note varchar(300),
-        created_by uuid REFERENCES users(id), created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now(),
-        FOREIGN KEY (organization_id, payment_id) REFERENCES subscription_payments (organization_id, id),
-        UNIQUE (organization_id, id))`);
+      await h.table(
+        qi,
+        tx,
+        'manual_payment_requests',
+        {
+          id,
+          organization_id: orgId,
+          payment_id: uuid({ required: true }),
+          invoice_id: uuid({ required: true }),
+          reference: str(100, { required: true }),
+          amount: money({ required: true }),
+          paid_on: date({ required: true }),
+          proof_file_id: uuid(),
+          note: str(300),
+          status: str(10, { required: true, default: 'pending' }),
+          reviewed_by: uuid({ ref: 'platform_admins' }),
+          reviewed_at: ts(),
+          review_note: str(300),
+          created_by: createdBy,
+          created_at: createdAt,
+          updated_at: updatedAt,
+        },
+        {
+          fks: [{ fields: ['organization_id', 'payment_id'], table: 'subscription_payments' }],
+          uniques: [['organization_id', 'id']],
+          checks: [
+            { fields: ['amount'], where: { amount: { [Op.gt]: 0 } } },
+            ['status', ['pending', 'approved', 'rejected']],
+          ],
+        },
+      );
       // The same bank reference cannot back two live requests (blocks replay of one transfer).
-      await q(`CREATE UNIQUE INDEX manual_reference_uq ON manual_payment_requests (lower(reference)) WHERE status <> 'rejected'`);
-      await addUpdatedAtTrigger(qi, 'manual_payment_requests', tx);
+      await h.index(
+        qi,
+        tx,
+        'manual_payment_requests',
+        'manual_reference_uq',
+        [h.lower('reference')],
+        { unique: true, where: { status: { [Op.ne]: 'rejected' } } },
+      );
+      await h.addUpdatedAtTrigger(qi, 'manual_payment_requests', tx);
 
-      await q(`CREATE TABLE payment_transactions (
-        id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-        organization_id uuid NOT NULL REFERENCES organizations(id), payment_id uuid,
-        gateway varchar(10) NOT NULL, type varchar(10) NOT NULL CHECK (type IN ('order','payment','refund','manual')),
-        gateway_ref varchar(80), amount numeric(14,2), status varchar(20), raw jsonb,
-        created_at timestamptz NOT NULL DEFAULT now())`);
-      await q('CREATE INDEX payment_tx_idx ON payment_transactions (organization_id, created_at DESC)');
-      await makeImmutable(qi, 'payment_transactions', tx);
-      await makeImmutable(qi, 'subscription_history', tx);
+      await h.table(
+        qi,
+        tx,
+        'payment_transactions',
+        {
+          id,
+          organization_id: orgId,
+          payment_id: uuid(),
+          gateway: str(10, { required: true }),
+          type: str(10, { required: true }),
+          gateway_ref: str(80),
+          amount: money(),
+          status: str(20),
+          raw: json(),
+          created_at: createdAt,
+        },
+        { checks: [['type', ['order', 'payment', 'refund', 'manual']]] },
+      );
+      await h.index(qi, tx, 'payment_transactions', 'payment_tx_idx', [
+        'organization_id',
+        h.desc('created_at'),
+      ]);
+      await h.makeImmutable(qi, 'payment_transactions', tx);
+      await h.makeImmutable(qi, 'subscription_history', tx);
 
-      await q(`CREATE TABLE webhook_events (
-        id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-        provider varchar(20) NOT NULL, event_id varchar(100) NOT NULL, event_type varchar(60),
-        payload jsonb NOT NULL, status varchar(12) NOT NULL DEFAULT 'received' CHECK (status IN ('received','processed','ignored','failed')),
-        error varchar(300), attempts integer NOT NULL DEFAULT 0, received_at timestamptz NOT NULL DEFAULT now(), processed_at timestamptz,
-        UNIQUE (provider, event_id))`);
+      await h.table(
+        qi,
+        tx,
+        'webhook_events',
+        {
+          id,
+          provider: str(20, { required: true }),
+          event_id: str(100, { required: true }),
+          event_type: str(60),
+          payload: json({ required: true }),
+          status: str(12, { required: true, default: 'received' }),
+          error: str(300),
+          attempts: int({ required: true, default: 0 }),
+          received_at: createdAt,
+          processed_at: ts(),
+        },
+        {
+          checks: [['status', ['received', 'processed', 'ignored', 'failed']]],
+          uniques: [['provider', 'event_id']],
+        },
+      );
 
       // Platform-wide + per-org gap-free-ish counters, allocated only through next_sequence().
-      await q(`CREATE TABLE number_sequences (
-        id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-        organization_id uuid REFERENCES organizations(id), scope varchar(40) NOT NULL, period varchar(20) NOT NULL DEFAULT '',
-        next_value bigint NOT NULL DEFAULT 1)`);
-      await q(`CREATE UNIQUE INDEX number_sequences_uq ON number_sequences (COALESCE(organization_id,'00000000-0000-0000-0000-000000000000'::uuid), scope, period)`);
-      await q(`CREATE OR REPLACE FUNCTION next_sequence(p_org uuid, p_scope text, p_period text) RETURNS bigint
-        LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
-        DECLARE v bigint; BEGIN
+      await h.table(qi, tx, 'number_sequences', {
+        id,
+        organization_id: uuid({ ref: 'organizations' }),
+        scope: str(40, { required: true }),
+        period: str(20, { required: true, default: '' }),
+        next_value: col(T.BIGINT, { required: true, default: 1 }),
+      });
+      await h.index(
+        qi,
+        tx,
+        'number_sequences',
+        'number_sequences_uq',
+        [h.coalesceZero('organization_id'), 'scope', 'period'],
+        { unique: true },
+      );
+      await h.fnCreate(qi, tx, {
+        name: 'next_sequence',
+        params: 'p_org uuid, p_scope text, p_period text',
+        returns: 'bigint',
+        language: 'plpgsql',
+        options: `SECURITY DEFINER SET search_path = ${schema}`,
+        body: `DECLARE v bigint; BEGIN
           IF p_org IS NOT NULL AND p_org IS DISTINCT FROM app_org_id() AND session_user <> 'hms_platform' THEN
             RAISE EXCEPTION 'sequence for another organization'; END IF;
           INSERT INTO number_sequences (organization_id, scope, period, next_value) VALUES (p_org, p_scope, p_period, 2)
-            ON CONFLICT (COALESCE(organization_id,'00000000-0000-0000-0000-000000000000'::uuid), scope, period)
+            ON CONFLICT (COALESCE(organization_id, ${pg.ZERO_UUID}), scope, period)
             DO UPDATE SET next_value = number_sequences.next_value + 1 RETURNING next_value - 1 INTO v;
-          RETURN v; END $$`);
+          RETURN v; END`,
+      });
 
-      await q(`CREATE TABLE file_assets (
-        id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-        organization_id uuid NOT NULL REFERENCES organizations(id),
-        category varchar(30) NOT NULL, public_id varchar(300) NOT NULL UNIQUE,
-        resource_type varchar(10) NOT NULL, delivery_type varchar(15) NOT NULL DEFAULT 'authenticated',
-        format varchar(20), bytes bigint NOT NULL CHECK (bytes >= 0), original_filename varchar(255), mime varchar(100),
-        uploaded_by uuid REFERENCES users(id), status varchar(10) NOT NULL DEFAULT 'active' CHECK (status IN ('active','deleted')),
-        created_at timestamptz NOT NULL DEFAULT now(), deleted_at timestamptz,
-        UNIQUE (organization_id, id))`);
+      await h.table(
+        qi,
+        tx,
+        'file_assets',
+        {
+          id,
+          organization_id: orgId,
+          category: str(30, { required: true }),
+          public_id: str(300, { required: true, unique: true }),
+          resource_type: str(10, { required: true }),
+          delivery_type: str(15, { required: true, default: 'authenticated' }),
+          format: str(20),
+          bytes: col(T.BIGINT, { required: true }),
+          original_filename: str(255),
+          mime: str(100),
+          uploaded_by: createdBy,
+          status: str(10, { required: true, default: 'active' }),
+          created_at: createdAt,
+          deleted_at: ts(),
+        },
+        {
+          checks: [gte0('bytes'), ['status', ['active', 'deleted']]],
+          uniques: [['organization_id', 'id']],
+        },
+      );
 
       // ---------------- RLS ----------------
-      for (const t of ['organization_subscriptions', 'subscription_history', 'subscription_invoices', 'subscription_payments', 'manual_payment_requests', 'payment_transactions', 'file_assets'])
-        await enableTenantRls(qi, t, tx);
+      for (const t of [
+        'organization_subscriptions',
+        'subscription_history',
+        'subscription_invoices',
+        'subscription_payments',
+        'manual_payment_requests',
+        'payment_transactions',
+        'file_assets',
+      ])
+        await h.enableTenantRls(qi, t, tx);
 
       // ---------------- privileges (defense in depth: a tenant can never mark money as paid) ----------------
-      const app = (s) => q(s);
-      await app('REVOKE ALL ON plans, plan_features, organization_subscriptions, subscription_history, subscription_invoices, subscription_payments, manual_payment_requests, payment_transactions, webhook_events, number_sequences, file_assets FROM hms_app');
-      await app('GRANT SELECT ON plans, plan_features TO hms_app');
-      await app('GRANT SELECT, INSERT ON organization_subscriptions, subscription_history, subscription_invoices, payment_transactions, manual_payment_requests, subscription_payments TO hms_app');
-      await app('GRANT UPDATE (cancel_at_period_end, cancelled_at, pending_plan_id, updated_at) ON organization_subscriptions TO hms_app');
-      await app('GRANT UPDATE (razorpay_order_id, updated_at) ON subscription_payments TO hms_app');
-      await app('GRANT SELECT, INSERT ON file_assets TO hms_app');
-      await app('GRANT UPDATE (status, deleted_at) ON file_assets TO hms_app');
-      await app('GRANT EXECUTE ON FUNCTION next_sequence(uuid, text, text) TO hms_app');
+      await pg.revoke(
+        qi,
+        tx,
+        'ALL',
+        'plans, plan_features, organization_subscriptions, subscription_history, subscription_invoices, subscription_payments, manual_payment_requests, payment_transactions, webhook_events, number_sequences, file_assets',
+        'hms_app',
+      );
+      await pg.grant(qi, tx, 'SELECT', 'plans, plan_features', 'hms_app');
+      await pg.grant(
+        qi,
+        tx,
+        'SELECT, INSERT',
+        'organization_subscriptions, subscription_history, subscription_invoices, payment_transactions, manual_payment_requests, subscription_payments',
+        'hms_app',
+      );
+      await pg.grant(
+        qi,
+        tx,
+        'UPDATE (cancel_at_period_end, cancelled_at, pending_plan_id, updated_at)',
+        'organization_subscriptions',
+        'hms_app',
+      );
+      await pg.grant(
+        qi,
+        tx,
+        'UPDATE (razorpay_order_id, updated_at)',
+        'subscription_payments',
+        'hms_app',
+      );
+      await pg.grant(qi, tx, 'SELECT, INSERT', 'file_assets', 'hms_app');
+      await pg.grant(qi, tx, 'UPDATE (status, deleted_at)', 'file_assets', 'hms_app');
+      await pg.grant(qi, tx, 'EXECUTE', 'FUNCTION next_sequence(uuid, text, text)', 'hms_app');
       // Tenants may only create subscriptions as trials, invoices as 'issued', payments as 'created'/'pending_verification'.
-      await app('DROP POLICY IF EXISTS tenant_isolation ON organization_subscriptions');
-      await app(`CREATE POLICY sub_sel ON organization_subscriptions FOR SELECT USING (organization_id = app_org_id())`);
-      await app(`CREATE POLICY sub_ins ON organization_subscriptions FOR INSERT WITH CHECK (organization_id = app_org_id() AND status = 'trialing')`);
-      await app(`CREATE POLICY sub_upd ON organization_subscriptions FOR UPDATE USING (organization_id = app_org_id()) WITH CHECK (organization_id = app_org_id())`);
-      await app('DROP POLICY IF EXISTS tenant_isolation ON subscription_invoices');
-      await app(`CREATE POLICY inv_sel ON subscription_invoices FOR SELECT USING (organization_id = app_org_id())`);
-      await app(`CREATE POLICY inv_ins ON subscription_invoices FOR INSERT WITH CHECK (organization_id = app_org_id() AND status = 'issued')`);
-      await app('DROP POLICY IF EXISTS tenant_isolation ON subscription_payments');
-      await app(`CREATE POLICY pay_sel ON subscription_payments FOR SELECT USING (organization_id = app_org_id())`);
-      await app(`CREATE POLICY pay_ins ON subscription_payments FOR INSERT WITH CHECK (organization_id = app_org_id() AND status IN ('created','pending_verification'))`);
-      await app(`CREATE POLICY pay_upd ON subscription_payments FOR UPDATE USING (organization_id = app_org_id()) WITH CHECK (organization_id = app_org_id() AND status IN ('created','pending_verification'))`);
-      await app('DROP POLICY IF EXISTS tenant_isolation ON manual_payment_requests');
-      await app(`CREATE POLICY mpr_sel ON manual_payment_requests FOR SELECT USING (organization_id = app_org_id())`);
-      await app(`CREATE POLICY mpr_ins ON manual_payment_requests FOR INSERT WITH CHECK (organization_id = app_org_id() AND status = 'pending')`);
+      const own = 'organization_id = app_org_id()';
+      await pg.dropPolicy(qi, tx, 'organization_subscriptions', 'tenant_isolation');
+      await pg.createPolicy(qi, tx, 'organization_subscriptions', 'sub_sel', {
+        command: 'SELECT',
+        using: own,
+      });
+      await pg.createPolicy(qi, tx, 'organization_subscriptions', 'sub_ins', {
+        command: 'INSERT',
+        check: `${own} AND status = 'trialing'`,
+      });
+      await pg.createPolicy(qi, tx, 'organization_subscriptions', 'sub_upd', {
+        command: 'UPDATE',
+        using: own,
+        check: own,
+      });
+      await pg.dropPolicy(qi, tx, 'subscription_invoices', 'tenant_isolation');
+      await pg.createPolicy(qi, tx, 'subscription_invoices', 'inv_sel', {
+        command: 'SELECT',
+        using: own,
+      });
+      await pg.createPolicy(qi, tx, 'subscription_invoices', 'inv_ins', {
+        command: 'INSERT',
+        check: `${own} AND status = 'issued'`,
+      });
+      await pg.dropPolicy(qi, tx, 'subscription_payments', 'tenant_isolation');
+      await pg.createPolicy(qi, tx, 'subscription_payments', 'pay_sel', {
+        command: 'SELECT',
+        using: own,
+      });
+      await pg.createPolicy(qi, tx, 'subscription_payments', 'pay_ins', {
+        command: 'INSERT',
+        check: `${own} AND status IN ('created','pending_verification')`,
+      });
+      await pg.createPolicy(qi, tx, 'subscription_payments', 'pay_upd', {
+        command: 'UPDATE',
+        using: own,
+        check: `${own} AND status IN ('created','pending_verification')`,
+      });
+      await pg.dropPolicy(qi, tx, 'manual_payment_requests', 'tenant_isolation');
+      await pg.createPolicy(qi, tx, 'manual_payment_requests', 'mpr_sel', {
+        command: 'SELECT',
+        using: own,
+      });
+      await pg.createPolicy(qi, tx, 'manual_payment_requests', 'mpr_ins', {
+        command: 'INSERT',
+        check: `${own} AND status = 'pending'`,
+      });
 
-      await q(`DO $$ BEGIN IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname='hms_platform') THEN
-        GRANT SELECT ON ALL TABLES IN SCHEMA public TO hms_platform;
-        GRANT INSERT, UPDATE, DELETE ON plans, plan_features TO hms_platform;
-        GRANT INSERT, UPDATE ON organization_subscriptions, subscription_invoices, subscription_payments, manual_payment_requests, webhook_events TO hms_platform;
-        GRANT INSERT ON subscription_history, payment_transactions, file_assets TO hms_platform;
-        GRANT UPDATE (status, authz_version, updated_at) ON organizations TO hms_platform;
-        GRANT EXECUTE ON FUNCTION next_sequence(uuid, text, text) TO hms_platform;
-      END IF; END $$`);
-
-      // ---------------- seed default plans (prices are placeholders; Super Admin edits them) ----------------
-      const plan = async (code, name, m, y, trial, def, sort, features) => {
-        const [[p]] = await qi.sequelize.query(
-          `INSERT INTO plans (code, name, price_monthly, price_yearly, trial_days, is_trial_default, sort_order) VALUES (:code,:name,:m,:y,:trial,:def,:sort) RETURNING id`,
-          { replacements: { code, name, m, y, trial, def, sort }, transaction: tx });
-        for (const [k, v] of Object.entries(features)) {
-          const flag = typeof v === 'boolean';
-          await qi.sequelize.query('INSERT INTO plan_features (plan_id, feature_key, kind, bool_value, int_value) VALUES (:pid,:k,:kind,:b,:i)',
-            { replacements: { pid: p.id, k, kind: flag ? 'flag' : 'limit', b: flag ? v : null, i: flag ? null : v }, transaction: tx });
-        }
-      };
-      const optional = (...on) => Object.fromEntries(['mess', 'security', 'staff', 'maintenance', 'inventory', 'communication'].map((g) => [`group.${g}`, on.includes(g)]));
-      await plan('starter', 'Starter', 999, 9990, 0, false, 10, { max_branches: 1, max_hostels: 2, max_beds: 100, max_students: 100, max_staff: 10, max_users: 10, storage_mb: 1024, ...optional() });
-      await plan('standard', 'Standard', 2499, 24990, 14, true, 20, { max_branches: 3, max_hostels: 10, max_beds: 500, max_students: 500, max_staff: 50, max_users: 40, storage_mb: 5120, ...optional('mess', 'security', 'maintenance', 'communication') });
-      await plan('premium', 'Premium', 4999, 49990, 0, false, 30, { max_branches: null, max_hostels: null, max_beds: null, max_students: null, max_staff: null, max_users: null, storage_mb: 20480, ...optional('mess', 'security', 'staff', 'maintenance', 'inventory', 'communication') });
+      const G = pg.sqlGrant;
+      await pg.ifRoleExists(qi, tx, 'hms_platform', [
+        `GRANT SELECT ON ALL TABLES IN SCHEMA ${schema} TO hms_platform`,
+        G('INSERT, UPDATE, DELETE', 'plans, plan_features', 'hms_platform'),
+        G(
+          'INSERT, UPDATE',
+          'organization_subscriptions, subscription_invoices, subscription_payments, manual_payment_requests, webhook_events',
+          'hms_platform',
+        ),
+        G('INSERT', 'subscription_history, payment_transactions, file_assets', 'hms_platform'),
+        G('UPDATE (status, authz_version, updated_at)', 'organizations', 'hms_platform'),
+        G('EXECUTE', 'FUNCTION next_sequence(uuid, text, text)', 'hms_platform'),
+      ]);
     });
   },
   async down(qi) {
-    for (const t of ['file_assets', 'number_sequences', 'webhook_events', 'payment_transactions', 'manual_payment_requests', 'subscription_payments', 'subscription_invoices', 'subscription_history', 'organization_subscriptions', 'plan_features', 'plans'])
-      await qi.sequelize.query(`DROP TABLE IF EXISTS ${t} CASCADE`);
-    await qi.sequelize.query('DROP FUNCTION IF EXISTS next_sequence(uuid, text, text)');
-    await qi.sequelize.query('DROP FUNCTION IF EXISTS hms_invoice_guard()');
-    await qi.sequelize.query('DROP FUNCTION IF EXISTS hms_no_delete()');
+    for (const t of [
+      'file_assets',
+      'number_sequences',
+      'webhook_events',
+      'payment_transactions',
+      'manual_payment_requests',
+      'subscription_payments',
+      'subscription_invoices',
+      'subscription_history',
+      'organization_subscriptions',
+      'plan_features',
+      'plans',
+    ])
+      await qi.dropTable(t, { cascade: true });
+    await qi.sequelize.transaction(async (tx) => {
+      for (const f of ['next_sequence(uuid, text, text)', 'hms_invoice_guard()', 'hms_no_delete()'])
+        await pg.dropFunction(qi, tx, f);
+    });
   },
 };

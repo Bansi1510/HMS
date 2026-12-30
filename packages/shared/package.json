@@ -4,6 +4,10 @@
   "private": true,
   "main": "src/index.js",
   "types": "src/index.d.ts",
-  "scripts": { "test": "jest" },
-  "devDependencies": { "jest": "^29.7.0" }
+  "scripts": {
+    "test": "jest"
+  },
+  "devDependencies": {
+    "jest": "^29.7.0"
+  }
 }

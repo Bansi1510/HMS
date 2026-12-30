@@ -9,10 +9,16 @@ if (!config.platformDatabaseUrl) {
   module.exports = { platformDb: null, P: null };
 } else {
   const platformDb = new Sequelize(config.platformDatabaseUrl, {
-    dialect: 'postgres', logging: false,
+    dialect: 'postgres',
+    logging: false,
     dialectOptions: { ssl: { require: true, rejectUnauthorized: true }, statement_timeout: 30000 },
     pool: { max: 5, min: 0, idle: 10000, acquire: 30000 },
-    define: { underscored: true, timestamps: true, createdAt: 'created_at', updatedAt: 'updated_at' },
+    define: {
+      underscored: true,
+      timestamps: true,
+      createdAt: 'created_at',
+      updatedAt: 'updated_at',
+    },
   });
   module.exports = { platformDb, P: buildModels(platformDb) };
 }

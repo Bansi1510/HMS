@@ -12,7 +12,13 @@ function priceInvoice({ listPrice, credit = 0, taxPercent }) {
   const cr = Decimal.min(r2(credit), list);
   const subtotal = list.minus(cr);
   const tax = r2(subtotal.times(D(taxPercent)).div(100));
-  return { listPrice: str(list), credit: str(cr), subtotal: str(subtotal), tax: str(tax), total: str(subtotal.plus(tax)) };
+  return {
+    listPrice: str(list),
+    credit: str(cr),
+    subtotal: str(subtotal),
+    tax: str(tax),
+    total: str(subtotal.plus(tax)),
+  };
 }
 /** Value of the unused part of a paid period (by whole days; never negative). */
 function unusedCredit({ paidSubtotal, periodStart, periodEnd, now = new Date() }) {

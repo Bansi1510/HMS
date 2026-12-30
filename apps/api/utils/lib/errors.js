@@ -13,4 +13,12 @@ const forbidden = (m = 'Forbidden') => new AppError(403, 'FORBIDDEN', m);
 const notFound = (m = 'Not found') => new AppError(404, 'NOT_FOUND', m);
 const conflict = (m, d) => new AppError(409, 'CONFLICT', m, d);
 const unprocessable = (m, d) => new AppError(422, 'BUSINESS_RULE', m, d);
-module.exports = { AppError, badRequest, unauthorized, forbidden, notFound, conflict, unprocessable };
+module.exports = {
+  AppError,
+  badRequest,
+  unauthorized,
+  forbidden,
+  notFound,
+  conflict,
+  unprocessable,
+};

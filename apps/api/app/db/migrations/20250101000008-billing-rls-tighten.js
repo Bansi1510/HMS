@@ -1,4 +1,5 @@
 'use strict';
+const { pg } = require('../migrationHelpers');
 // Tenants may READ their billing ledger rows and INSERT only the rows their own actions create.
 // (The generic tenant_isolation policy let a tenant forge ledger/history rows or insert a pre-approved manual request.)
 const POLICIES = [
@@ -8,22 +9,30 @@ const POLICIES = [
 ];
 module.exports = {
   async up(qi) {
-    await qi.sequelize.transaction(async (transaction) => {
-      const q = (s) => qi.sequelize.query(s, { transaction });
+    await qi.sequelize.transaction(async (tx) => {
       for (const [t, check] of POLICIES) {
-        await q(`DROP POLICY IF EXISTS tenant_isolation ON ${t}`);
-        await q(`DROP POLICY IF EXISTS ${t}_sel ON ${t}`); await q(`DROP POLICY IF EXISTS ${t}_ins ON ${t}`);
-        await q(`CREATE POLICY ${t}_sel ON ${t} FOR SELECT USING (organization_id = app_org_id())`);
-        await q(`CREATE POLICY ${t}_ins ON ${t} FOR INSERT WITH CHECK (organization_id = app_org_id() AND ${check})`);
+        for (const name of ['tenant_isolation', `${t}_sel`, `${t}_ins`])
+          await pg.dropPolicy(qi, tx, t, name);
+        await pg.createPolicy(qi, tx, t, `${t}_sel`, {
+          command: 'SELECT',
+          using: 'organization_id = app_org_id()',
+        });
+        await pg.createPolicy(qi, tx, t, `${t}_ins`, {
+          command: 'INSERT',
+          check: `organization_id = app_org_id() AND ${check}`,
+        });
       }
     });
   },
   async down(qi) {
-    await qi.sequelize.transaction(async (transaction) => {
-      const q = (s) => qi.sequelize.query(s, { transaction });
+    await qi.sequelize.transaction(async (tx) => {
       for (const [t] of POLICIES) {
-        await q(`DROP POLICY IF EXISTS ${t}_sel ON ${t}`); await q(`DROP POLICY IF EXISTS ${t}_ins ON ${t}`);
-        await q(`CREATE POLICY tenant_isolation ON ${t} USING (organization_id = app_org_id()) WITH CHECK (organization_id = app_org_id())`);
+        await pg.dropPolicy(qi, tx, t, `${t}_sel`);
+        await pg.dropPolicy(qi, tx, t, `${t}_ins`);
+        await pg.createPolicy(qi, tx, t, 'tenant_isolation', {
+          using: 'organization_id = app_org_id()',
+          check: 'organization_id = app_org_id()',
+        });
       }
     });
   },

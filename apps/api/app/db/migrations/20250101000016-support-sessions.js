@@ -1,14 +1,23 @@
 'use strict';
+const h = require('../migrationHelpers');
+const { uuid, pg } = h;
 // Super Admin "enter organization" (support) sessions: a normal tenant session row marked with the platform admin who opened it.
 module.exports = {
   async up(qi) {
-    await qi.sequelize.query('ALTER TABLE user_sessions ADD COLUMN IF NOT EXISTS impersonated_by uuid REFERENCES platform_admins(id)');
-    await qi.sequelize.query('CREATE INDEX IF NOT EXISTS user_sessions_imp_idx ON user_sessions (impersonated_by) WHERE impersonated_by IS NOT NULL');
-    await qi.sequelize.query(`DO $$ BEGIN IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname='hms_platform') THEN
-      GRANT INSERT ON user_sessions TO hms_platform; END IF; END $$`);
+    await qi.sequelize.transaction(async (tx) => {
+      await qi.addColumn('user_sessions', 'impersonated_by', uuid({ ref: 'platform_admins' }), {
+        transaction: tx,
+      });
+      await h.index(qi, tx, 'user_sessions', 'user_sessions_imp_idx', ['impersonated_by'], {
+        where: { impersonated_by: { [h.Op.ne]: null } },
+      });
+      await pg.ifRoleExists(qi, tx, 'hms_platform', [
+        pg.sqlGrant('INSERT', 'user_sessions', 'hms_platform'),
+      ]);
+    });
   },
   async down(qi) {
-    await qi.sequelize.query('DROP INDEX IF EXISTS user_sessions_imp_idx');
-    await qi.sequelize.query('ALTER TABLE user_sessions DROP COLUMN IF EXISTS impersonated_by');
+    await qi.removeIndex('user_sessions', 'user_sessions_imp_idx');
+    await qi.removeColumn('user_sessions', 'impersonated_by');
   },
 };

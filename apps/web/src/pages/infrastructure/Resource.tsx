@@ -5,87 +5,398 @@ import { api, qs } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
 import { useToast } from '../../components/ui/Toast';
 import { Modal, Confirm } from '../../components/ui/Modal';
-import { Badge, Empty, ErrorState, Field, PageHeader, Pagination, Skeleton, Spinner, errMsg } from '../../components/ui/Common';
+import {
+  Badge,
+  Empty,
+  ErrorState,
+  Field,
+  PageHeader,
+  Pagination,
+  Skeleton,
+  Spinner,
+  errMsg,
+} from '../../components/ui/Common';
 import { Icon } from '../../components/ui/Icon';
 
 export type Opt = { value: string; label: string };
 export interface FieldDef {
-  key: string; label: string; type?: 'text' | 'number' | 'select' | 'textarea' | 'date'; required?: boolean; hint?: string;
-  options?: Opt[]; remote?: { path: string; label: (r: any) => string; filter?: (r: any, form: Record<string, any>) => boolean }; createOnly?: boolean; min?: number; max?: number; step?: string;
+  key: string;
+  label: string;
+  type?: 'text' | 'number' | 'select' | 'textarea' | 'date';
+  required?: boolean;
+  hint?: string;
+  options?: Opt[];
+  remote?: {
+    path: string;
+    label: (r: any) => string;
+    filter?: (r: any, form: Record<string, any>) => boolean;
+  };
+  createOnly?: boolean;
+  min?: number;
+  max?: number;
+  step?: string;
 }
-export interface Column { label: string; render: (r: any) => ReactNode; right?: boolean }
+export interface Column {
+  label: string;
+  render: (r: any) => ReactNode;
+  right?: boolean;
+}
 export interface ResourceProps {
-  title: string; trail?: string[]; perm: string; path: string; singular: string;
-  columns: Column[]; fields: FieldDef[]; blank: Record<string, any>;
-  toForm: (r: any) => Record<string, any>; toBody: (f: Record<string, any>, isNew: boolean) => Record<string, any>;
-  filters?: { key: string; label: string; remote?: { path: string; label: (r: any) => string }; options?: Opt[] }[];
-  rowActions?: (r: any, refresh: () => void) => ReactNode; headerActions?: (refresh: () => void) => ReactNode;
-  readOnlyAdd?: boolean; deleteHint?: string; searchable?: boolean;
+  title: string;
+  trail?: string[];
+  perm: string;
+  path: string;
+  singular: string;
+  columns: Column[];
+  fields: FieldDef[];
+  blank: Record<string, any>;
+  toForm: (r: any) => Record<string, any>;
+  toBody: (f: Record<string, any>, isNew: boolean) => Record<string, any>;
+  filters?: {
+    key: string;
+    label: string;
+    remote?: { path: string; label: (r: any) => string };
+    options?: Opt[];
+  }[];
+  rowActions?: (r: any, refresh: () => void) => ReactNode;
+  headerActions?: (refresh: () => void) => ReactNode;
+  readOnlyAdd?: boolean;
+  deleteHint?: string;
+  searchable?: boolean;
 }
-export const statusTone = (s: string) => (({ active: 'success', available: 'success', occupied: 'danger', reserved: 'warning', maintenance: 'warning', inactive: 'muted' }) as Record<string, any>)[s] || 'muted';
+export const statusTone = (s: string) =>
+  (
+    ({
+      active: 'success',
+      available: 'success',
+      occupied: 'danger',
+      reserved: 'warning',
+      maintenance: 'warning',
+      inactive: 'muted',
+    }) as Record<string, any>
+  )[s] || 'muted';
 
 /** Remote option list (e.g. hostels for a select). */
 export function useOptions(path: string, label: (r: any) => string) {
-  const q = useQuery({ queryKey: ['opts', path], queryFn: () => api<{ rows: any[] }>(`${path}${qs({ limit: 100 })}`), staleTime: 60_000 });
-  return { rows: q.data?.rows ?? [], opts: (q.data?.rows ?? []).map((r) => ({ value: r.id as string, label: label(r) })), loading: q.isLoading };
+  const q = useQuery({
+    queryKey: ['opts', path],
+    queryFn: () => api<{ rows: any[] }>(`${path}${qs({ limit: 100 })}`),
+    staleTime: 60_000,
+  });
+  return {
+    rows: q.data?.rows ?? [],
+    opts: (q.data?.rows ?? []).map((r) => ({ value: r.id as string, label: label(r) })),
+    loading: q.isLoading,
+  };
 }
-function RemoteSelect({ f, form, set }: { f: FieldDef; form: Record<string, any>; set: (v: string) => void }) {
+function RemoteSelect({
+  f,
+  form,
+  set,
+}: {
+  f: FieldDef;
+  form: Record<string, any>;
+  set: (v: string) => void;
+}) {
   const { rows, loading } = useOptions(f.remote!.path, f.remote!.label);
   const shown = f.remote!.filter ? rows.filter((r) => f.remote!.filter!(r, form)) : rows;
-  return <select className="input" value={form[f.key] ?? ''} disabled={loading} onChange={(e) => set(e.target.value)}><option value="">Select…</option>{shown.map((r) => <option key={r.id} value={r.id}>{f.remote!.label(r)}</option>)}</select>;
+  return (
+    <select
+      className="input"
+      value={form[f.key] ?? ''}
+      disabled={loading}
+      onChange={(e) => set(e.target.value)}
+    >
+      <option value="">Select…</option>
+      {shown.map((r) => (
+        <option key={r.id} value={r.id}>
+          {f.remote!.label(r)}
+        </option>
+      ))}
+    </select>
+  );
 }
-export function FieldInput({ f, form, setForm }: { f: FieldDef; form: Record<string, any>; setForm: (v: Record<string, any>) => void }) {
+export function FieldInput({
+  f,
+  form,
+  setForm,
+}: {
+  f: FieldDef;
+  form: Record<string, any>;
+  setForm: (v: Record<string, any>) => void;
+}) {
   const set = (v: any) => setForm({ ...form, [f.key]: v });
   return (
     <Field label={f.label} required={f.required}>
-      {f.remote ? <RemoteSelect f={f} form={form} set={set} />
-        : f.type === 'select' ? <select className="input" value={form[f.key] ?? ''} onChange={(e) => set(e.target.value)}>{f.options!.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}</select>
-        : f.type === 'textarea' ? <textarea className="input" rows={2} value={form[f.key] ?? ''} onChange={(e) => set(e.target.value)} />
-        : <input className="input" type={f.type === 'number' ? 'number' : f.type === 'date' ? 'date' : 'text'} min={f.min} max={f.max} step={f.step} value={form[f.key] ?? ''} onChange={(e) => set(e.target.value)} />}
+      {f.remote ? (
+        <RemoteSelect f={f} form={form} set={set} />
+      ) : f.type === 'select' ? (
+        <select className="input" value={form[f.key] ?? ''} onChange={(e) => set(e.target.value)}>
+          {f.options!.map((o) => (
+            <option key={o.value} value={o.value}>
+              {o.label}
+            </option>
+          ))}
+        </select>
+      ) : f.type === 'textarea' ? (
+        <textarea
+          className="input"
+          rows={2}
+          value={form[f.key] ?? ''}
+          onChange={(e) => set(e.target.value)}
+        />
+      ) : (
+        <input
+          className="input"
+          type={f.type === 'number' ? 'number' : f.type === 'date' ? 'date' : 'text'}
+          min={f.min}
+          max={f.max}
+          step={f.step}
+          value={form[f.key] ?? ''}
+          onChange={(e) => set(e.target.value)}
+        />
+      )}
       {f.hint && <span className="mt-1 block text-xs text-muted">{f.hint}</span>}
     </Field>
   );
 }
 
 export default function Resource(p: ResourceProps) {
-  const { can } = useAuth(); const { toast } = useToast(); const qc = useQueryClient();
-  const [page, setPage] = useState(1); const [search, setSearch] = useState(''); const [flt, setFlt] = useState<Record<string, string>>({});
+  const { can } = useAuth();
+  const { toast } = useToast();
+  const qc = useQueryClient();
+  const [page, setPage] = useState(1);
+  const [search, setSearch] = useState('');
+  const [flt, setFlt] = useState<Record<string, string>>({});
   const key = ['res', p.path, page, search, flt];
-  const q = useQuery({ queryKey: key, queryFn: () => api<{ rows: any[]; meta: any }>(`${p.path}${qs({ page, limit: 10, q: search, ...flt })}`), placeholderData: (x) => x });
-  const refresh = () => { void qc.invalidateQueries({ queryKey: ['res', p.path] }); void qc.invalidateQueries({ queryKey: ['opts'] }); };
-  useEffect(() => { const f = () => refresh(); window.addEventListener('res-refresh', f); return () => window.removeEventListener('res-refresh', f); });
-  const [form, setForm] = useState<any>(null); const [row, setRow] = useState<any>(null); const [v, setV] = useState<Record<string, any>>(p.blank); const [del, setDel] = useState<any>(null);
-  const open = (r: any | 'new') => { setRow(r); setForm(true); setV(r === 'new' ? p.blank : p.toForm(r)); };
+  const q = useQuery({
+    queryKey: key,
+    queryFn: () =>
+      api<{ rows: any[]; meta: any }>(`${p.path}${qs({ page, limit: 10, q: search, ...flt })}`),
+    placeholderData: (x) => x,
+  });
+  const refresh = () => {
+    void qc.invalidateQueries({ queryKey: ['res', p.path] });
+    void qc.invalidateQueries({ queryKey: ['opts'] });
+  };
+  useEffect(() => {
+    const f = () => refresh();
+    window.addEventListener('res-refresh', f);
+    return () => window.removeEventListener('res-refresh', f);
+  });
+  const [form, setForm] = useState<any>(null);
+  const [row, setRow] = useState<any>(null);
+  const [v, setV] = useState<Record<string, any>>(p.blank);
+  const [del, setDel] = useState<any>(null);
+  const open = (r: any | 'new') => {
+    setRow(r);
+    setForm(true);
+    setV(r === 'new' ? p.blank : p.toForm(r));
+  };
   const isNew = row === 'new';
   const save = useMutation({
-    mutationFn: () => (isNew ? api(p.path, { body: p.toBody(v, true) }) : api(`${p.path}/${row.id}`, { method: 'PATCH', body: p.toBody(v, false) })),
-    onSuccess: () => { toast('success', `${p.singular} saved`); setForm(null); refresh(); }, onError: (e) => toast('error', errMsg(e)),
+    mutationFn: () =>
+      isNew
+        ? api(p.path, { body: p.toBody(v, true) })
+        : api(`${p.path}/${row.id}`, { method: 'PATCH', body: p.toBody(v, false) }),
+    onSuccess: () => {
+      toast('success', `${p.singular} saved`);
+      setForm(null);
+      refresh();
+    },
+    onError: (e) => toast('error', errMsg(e)),
   });
-  const remove = useMutation({ mutationFn: () => api(`${p.path}/${del.id}`, { method: 'DELETE' }), onSuccess: () => { toast('success', `${p.singular} deleted`); setDel(null); refresh(); }, onError: (e) => { toast('error', errMsg(e)); setDel(null); } });
-  const missing = p.fields.some((f) => f.required && (!(isNew || !f.createOnly) ? false : String(v[f.key] ?? '').trim() === ''));
+  const remove = useMutation({
+    mutationFn: () => api(`${p.path}/${del.id}`, { method: 'DELETE' }),
+    onSuccess: () => {
+      toast('success', `${p.singular} deleted`);
+      setDel(null);
+      refresh();
+    },
+    onError: (e) => {
+      toast('error', errMsg(e));
+      setDel(null);
+    },
+  });
+  const missing = p.fields.some(
+    (f) => f.required && (!(isNew || !f.createOnly) ? false : String(v[f.key] ?? '').trim() === ''),
+  );
   const fields = p.fields.filter((f) => isNew || !f.createOnly);
-  return (<>
-    <PageHeader title={p.title} trail={p.trail ?? ['Infrastructure']} actions={<>{p.headerActions?.(refresh)}{!p.readOnlyAdd && can(`${p.perm}.add`) && <button className="btn-primary" onClick={() => open('new')}><Icon name="plus" size={14} />Add {p.singular.toLowerCase()}</button>}</>} />
-    <div className="card">
-      <div className="flex flex-wrap gap-2 border-b border-line p-3">
-        {p.searchable !== false && <input className="input max-w-xs" placeholder="Search…" aria-label="Search" value={search} onChange={(e) => { setSearch(e.target.value); setPage(1); }} />}
-        {p.filters?.map((f) => <Filter key={f.key} f={f} value={flt[f.key] ?? ''} onChange={(x) => { setFlt({ ...flt, [f.key]: x }); setPage(1); }} />)}
+  return (
+    <>
+      <PageHeader
+        title={p.title}
+        trail={p.trail ?? ['Infrastructure']}
+        actions={
+          <>
+            {p.headerActions?.(refresh)}
+            {!p.readOnlyAdd && can(`${p.perm}.add`) && (
+              <button className="btn-primary" onClick={() => open('new')}>
+                <Icon name="plus" size={14} />
+                Add {p.singular.toLowerCase()}
+              </button>
+            )}
+          </>
+        }
+      />
+      <div className="card">
+        <div className="flex flex-wrap gap-2 border-b border-line p-3">
+          {p.searchable !== false && (
+            <input
+              className="input max-w-xs"
+              placeholder="Search…"
+              aria-label="Search"
+              value={search}
+              onChange={(e) => {
+                setSearch(e.target.value);
+                setPage(1);
+              }}
+            />
+          )}
+          {p.filters?.map((f) => (
+            <Filter
+              key={f.key}
+              f={f}
+              value={flt[f.key] ?? ''}
+              onChange={(x) => {
+                setFlt({ ...flt, [f.key]: x });
+                setPage(1);
+              }}
+            />
+          ))}
+        </div>
+        {q.isLoading ? (
+          <Skeleton />
+        ) : q.isError ? (
+          <ErrorState error={q.error} retry={() => void q.refetch()} />
+        ) : !q.data?.rows.length ? (
+          <Empty
+            title={`No ${p.title.toLowerCase()} found`}
+            hint={
+              can(`${p.perm}.add`) && !p.readOnlyAdd
+                ? `Use “Add ${p.singular.toLowerCase()}” to create one.`
+                : undefined
+            }
+          />
+        ) : (
+          <>
+            <Grid
+              label={p.title}
+              rows={q.data.rows}
+              columns={[
+                ...p.columns.map((c, i) => ({
+                  key: `c${i}`,
+                  title: c.label,
+                  align: c.right ? ('right' as const) : undefined,
+                  sortable: false,
+                  render: (r: any) => c.render(r),
+                })),
+                {
+                  key: '_actions',
+                  title: 'Actions',
+                  align: 'right' as const,
+                  sortable: false,
+                  fixed: 'right' as const,
+                  minWidth: 140,
+                  render: (r: any) => (
+                    <div className="flex justify-end gap-1">
+                      {p.rowActions?.(r, refresh)}
+                      {can(`${p.perm}.edit`) && (
+                        <button
+                          className="btn-light btn-sm"
+                          aria-label={`Edit ${p.singular}`}
+                          onClick={() => open(r)}
+                        >
+                          <Icon name="edit" size={13} />
+                        </button>
+                      )}
+                      {can(`${p.perm}.delete`) && (
+                        <button
+                          className="btn-light btn-sm text-danger"
+                          aria-label={`Delete ${p.singular}`}
+                          onClick={() => setDel(r)}
+                        >
+                          <Icon name="trash" size={13} />
+                        </button>
+                      )}
+                    </div>
+                  ),
+                },
+              ]}
+            />
+            <Pagination
+              page={q.data.meta.page}
+              limit={q.data.meta.limit}
+              total={q.data.meta.total}
+              onPage={setPage}
+            />
+          </>
+        )}
       </div>
-      {q.isLoading ? <Skeleton /> : q.isError ? <ErrorState error={q.error} retry={() => void q.refetch()} /> : !q.data?.rows.length ? <Empty title={`No ${p.title.toLowerCase()} found`} hint={can(`${p.perm}.add`) && !p.readOnlyAdd ? `Use “Add ${p.singular.toLowerCase()}” to create one.` : undefined} /> : (<>
-        <Grid label={p.title} rows={q.data.rows} columns={[
-          ...p.columns.map((c, i) => ({ key: `c${i}`, title: c.label, align: c.right ? ('right' as const) : undefined, sortable: false, render: (r: any) => c.render(r) })),
-          { key: '_actions', title: 'Actions', align: 'right' as const, sortable: false, fixed: 'right' as const, minWidth: 140, render: (r: any) => <div className="flex justify-end gap-1">{p.rowActions?.(r, refresh)}
-            {can(`${p.perm}.edit`) && <button className="btn-light btn-sm" aria-label={`Edit ${p.singular}`} onClick={() => open(r)}><Icon name="edit" size={13} /></button>}
-            {can(`${p.perm}.delete`) && <button className="btn-light btn-sm text-danger" aria-label={`Delete ${p.singular}`} onClick={() => setDel(r)}><Icon name="trash" size={13} /></button>}</div> }]} />
-        <Pagination page={q.data.meta.page} limit={q.data.meta.limit} total={q.data.meta.total} onPage={setPage} /></>)}
-    </div>
-    <Modal open={!!form} onClose={() => setForm(null)} title={`${isNew ? 'Add' : 'Edit'} ${p.singular.toLowerCase()}`} footer={<><button className="btn-light" onClick={() => setForm(null)}>Cancel</button><button className="btn-primary" disabled={save.isPending || missing} onClick={() => save.mutate()}>{save.isPending ? <Spinner /> : 'Save'}</button></>}>
-      <div className="grid gap-x-3 sm:grid-cols-2">{fields.map((f) => <div key={f.key} className={f.type === 'textarea' ? 'sm:col-span-2' : ''}><FieldInput f={f} form={v} setForm={setV} /></div>)}</div>
-    </Modal>
-    <Confirm open={!!del} danger title={`Delete ${p.singular.toLowerCase()}`} message={`Delete “${del?.name ?? del?.room_no ?? del?.bed_no ?? ''}”? ${p.deleteHint ?? ''}`} confirmText="Delete" busy={remove.isPending} onConfirm={() => remove.mutate()} onClose={() => setDel(null)} />
-  </>);
+      <Modal
+        open={!!form}
+        onClose={() => setForm(null)}
+        title={`${isNew ? 'Add' : 'Edit'} ${p.singular.toLowerCase()}`}
+        footer={
+          <>
+            <button className="btn-light" onClick={() => setForm(null)}>
+              Cancel
+            </button>
+            <button
+              className="btn-primary"
+              disabled={save.isPending || missing}
+              onClick={() => save.mutate()}
+            >
+              {save.isPending ? <Spinner /> : 'Save'}
+            </button>
+          </>
+        }
+      >
+        <div className="grid gap-x-3 sm:grid-cols-2">
+          {fields.map((f) => (
+            <div key={f.key} className={f.type === 'textarea' ? 'sm:col-span-2' : ''}>
+              <FieldInput f={f} form={v} setForm={setV} />
+            </div>
+          ))}
+        </div>
+      </Modal>
+      <Confirm
+        open={!!del}
+        danger
+        title={`Delete ${p.singular.toLowerCase()}`}
+        message={`Delete “${del?.name ?? del?.room_no ?? del?.bed_no ?? ''}”? ${p.deleteHint ?? ''}`}
+        confirmText="Delete"
+        busy={remove.isPending}
+        onConfirm={() => remove.mutate()}
+        onClose={() => setDel(null)}
+      />
+    </>
+  );
 }
-function Filter({ f, value, onChange }: { f: NonNullable<ResourceProps['filters']>[number]; value: string; onChange: (v: string) => void }) {
-  const remote = useOptions(f.remote?.path ?? '/hostels', f.remote?.label ?? ((r: any) => r.name)); const opts = f.options ?? (f.remote ? remote.opts : []);
-  return <select className="input max-w-[200px]" aria-label={f.label} value={value} onChange={(e) => onChange(e.target.value)}><option value="">All {f.label.toLowerCase()}</option>{opts.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}</select>;
+function Filter({
+  f,
+  value,
+  onChange,
+}: {
+  f: NonNullable<ResourceProps['filters']>[number];
+  value: string;
+  onChange: (v: string) => void;
+}) {
+  const remote = useOptions(f.remote?.path ?? '/hostels', f.remote?.label ?? ((r: any) => r.name));
+  const opts = f.options ?? (f.remote ? remote.opts : []);
+  return (
+    <select
+      className="input max-w-[200px]"
+      aria-label={f.label}
+      value={value}
+      onChange={(e) => onChange(e.target.value)}
+    >
+      <option value="">All {f.label.toLowerCase()}</option>
+      {opts.map((o) => (
+        <option key={o.value} value={o.value}>
+          {o.label}
+        </option>
+      ))}
+    </select>
+  );
 }

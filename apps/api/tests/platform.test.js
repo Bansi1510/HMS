@@ -6,22 +6,48 @@ const { outbox } = require('../app/helpers/sms');
 const { createOrg, addUser, cleanup, createAdmin } = require('./fixtures');
 
 const app = createApp();
-const P = (m, p, H = {}, body) => { const r = request(app)[m]('/api/v1/platform' + p).set(H); return body ? r.send(body) : r; };
-const lastOtp = (mobile) => [...outbox].reverse().find((o) => o.mobile === mobile)?.text.slice(0, 6);
-const clearCooldown = (mobile) => sequelize.query('DELETE FROM otp_requests WHERE mobile=:mobile', { replacements: { mobile } }); // test-only: bypass the hourly cap
+const P = (m, p, H = {}, body) => {
+  const r = request(app)
+    [m]('/api/v1/platform' + p)
+    .set(H);
+  return body ? r.send(body) : r;
+};
+const lastOtp = (mobile) =>
+  [...outbox]
+    .reverse()
+    .find((o) => o.mobile === mobile)
+    ?.text.slice(0, 6);
+const clearCooldown = (mobile) =>
+  sequelize.query('DELETE FROM otp_requests WHERE mobile=:mobile', { replacements: { mobile } }); // test-only: bypass the hourly cap
 async function loginAdmin(adm) {
   await clearCooldown(adm.mobile);
   await P('post', '/auth/otp/request', {}, { mobile: adm.mobile }).expect(200);
-  const r = await P('post', '/auth/otp/verify', {}, { mobile: adm.mobile, otp: lastOtp(adm.mobile) });
-  return { ...r.body.data, H: { Authorization: 'Bearer ' + r.body.data?.accessToken }, status: r.status };
+  const r = await P(
+    'post',
+    '/auth/otp/verify',
+    {},
+    { mobile: adm.mobile, otp: lastOtp(adm.mobile) },
+  );
+  return {
+    ...r.body.data,
+    H: { Authorization: 'Bearer ' + r.body.data?.accessToken },
+    status: r.status,
+  };
 }
 let SA, SUP, A;
 beforeAll(async () => {
-  SA = await createAdmin('super_admin'); SUP = await createAdmin('support'); A = await createOrg('PlatOrg');
+  SA = await createAdmin('super_admin');
+  SUP = await createAdmin('support');
+  A = await createOrg('PlatOrg');
 }, 60000);
 afterAll(async () => {
-  for (const a of [SA, SUP]) await sequelize.query('DELETE FROM otp_requests WHERE mobile=:m', { replacements: { m: a.mobile } });
-  await cleanup(); await platformDb.close(); await sequelize.close();
+  for (const a of [SA, SUP])
+    await sequelize.query('DELETE FROM otp_requests WHERE mobile=:m', {
+      replacements: { m: a.mobile },
+    });
+  await cleanup();
+  await platformDb.close();
+  await sequelize.close();
 }, 60000);
 
 test('platform login works for admins; unknown numbers get an identical response and no SMS', async () => {
@@ -45,11 +71,19 @@ test('realms are isolated: tenant token fails on /platform, platform token fails
 });
 
 test('tenant runtime role cannot touch platform tables; platform role cannot write tenant data', async () => {
-  await expect(sequelize.query('SELECT * FROM platform_admins')).rejects.toThrow(/permission denied/);
-  await expect(sequelize.query('INSERT INTO platform_audit_logs (action) VALUES (\'x\')')).rejects.toThrow(/permission denied/);
+  await expect(sequelize.query('SELECT * FROM platform_admins')).rejects.toThrow(
+    /permission denied/,
+  );
+  await expect(
+    sequelize.query("INSERT INTO platform_audit_logs (action) VALUES ('x')"),
+  ).rejects.toThrow(/permission denied/);
   await expect(platformDb.query('DELETE FROM organizations')).rejects.toThrow(/permission denied/);
-  await expect(platformDb.query('UPDATE users SET name = name')).rejects.toThrow(/permission denied/);
-  await expect(platformDb.query("UPDATE organizations SET name = 'x'")).rejects.toThrow(/permission denied/); // only status
+  await expect(platformDb.query('UPDATE users SET name = name')).rejects.toThrow(
+    /permission denied/,
+  );
+  await expect(platformDb.query("UPDATE organizations SET name = 'x'")).rejects.toThrow(
+    /permission denied/,
+  ); // only status
 });
 
 test('dashboard, organization list and detail (aggregates only, masked owner mobile, view is audited)', async () => {
@@ -71,7 +105,9 @@ test('suspend blocks the tenant immediately; activate restores; both audited wit
   const s = await loginAdmin(SA);
   await request(app).get('/api/v1/rbac/me').set(A.owner.H).expect(200);
   await P('post', `/organizations/${A.id}/suspend`, s.H, { reason: 'x' }).expect(400); // reason required
-  await P('post', `/organizations/${A.id}/suspend`, s.H, { reason: 'Non-payment of dues' }).expect(200);
+  await P('post', `/organizations/${A.id}/suspend`, s.H, { reason: 'Non-payment of dues' }).expect(
+    200,
+  );
   const blocked = await request(app).get('/api/v1/rbac/me').set(A.owner.H);
   expect(blocked.status).toBe(403);
   await P('post', `/organizations/${A.id}/suspend`, s.H, { reason: 'Again please' }).expect(422);
@@ -90,8 +126,12 @@ test('support role is read-only: cannot suspend or read the audit log', async ()
 });
 
 test('platform audit log is append-only', async () => {
-  await expect(platformDb.query("UPDATE platform_audit_logs SET action='x'")).rejects.toThrow(/append-only|permission denied/);
-  await expect(platformDb.query('DELETE FROM platform_audit_logs')).rejects.toThrow(/append-only|permission denied/);
+  await expect(platformDb.query("UPDATE platform_audit_logs SET action='x'")).rejects.toThrow(
+    /append-only|permission denied/,
+  );
+  await expect(platformDb.query('DELETE FROM platform_audit_logs')).rejects.toThrow(
+    /append-only|permission denied/,
+  );
 });
 
 test('refresh rotates; replaying an old token revokes the session; logout kills access', async () => {
@@ -108,10 +148,17 @@ test('refresh rotates; replaying an old token revokes the session; logout kills 
 test('disabling an admin kills live sessions immediately; wrong OTP is rejected', async () => {
   const s = await loginAdmin(SUP);
   await P('get', '/me', s.H).expect(200);
-  await platformDb.query("UPDATE platform_admins SET status='disabled' WHERE id=:id", { replacements: { id: SUP.id } });
+  await platformDb.query("UPDATE platform_admins SET status='disabled' WHERE id=:id", {
+    replacements: { id: SUP.id },
+  });
   await P('get', '/me', s.H).expect(401);
   await clearCooldown(SA.mobile);
   await P('post', '/auth/otp/request', {}, { mobile: SA.mobile }).expect(200);
   const good = lastOtp(SA.mobile);
-  await P('post', '/auth/otp/verify', {}, { mobile: SA.mobile, otp: good === '000000' ? '111111' : '000000' }).expect(401);
+  await P(
+    'post',
+    '/auth/otp/verify',
+    {},
+    { mobile: SA.mobile, otp: good === '000000' ? '111111' : '000000' },
+  ).expect(401);
 });

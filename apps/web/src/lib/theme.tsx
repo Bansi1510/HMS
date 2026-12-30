@@ -7,11 +7,27 @@ export interface ThemeSettings {
   topbar: 'light' | 'dark';
   themeColor: 'default' | 'green' | 'purple' | 'blue';
 }
-export const DEFAULT_THEME: ThemeSettings = { layoutMode: 'light', sidebar: 'light', sidebarSize: 'lg', topbar: 'light', themeColor: 'default' };
+export const DEFAULT_THEME: ThemeSettings = {
+  layoutMode: 'light',
+  sidebar: 'light',
+  sidebarSize: 'lg',
+  topbar: 'light',
+  themeColor: 'default',
+};
 const KEY = 'hms.theme';
-const load = (): ThemeSettings => { try { return { ...DEFAULT_THEME, ...JSON.parse(localStorage.getItem(KEY) || '{}') }; } catch { return DEFAULT_THEME; } };
+const load = (): ThemeSettings => {
+  try {
+    return { ...DEFAULT_THEME, ...JSON.parse(localStorage.getItem(KEY) || '{}') };
+  } catch {
+    return DEFAULT_THEME;
+  }
+};
 
-interface Ctx { theme: ThemeSettings; set: <K extends keyof ThemeSettings>(k: K, v: ThemeSettings[K]) => void; reset: () => void }
+interface Ctx {
+  theme: ThemeSettings;
+  set: <K extends keyof ThemeSettings>(k: K, v: ThemeSettings[K]) => void;
+  reset: () => void;
+}
 const ThemeCtx = createContext<Ctx>(null as unknown as Ctx);
 export const useTheme = () => useContext(ThemeCtx);
 
@@ -26,6 +42,10 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     el.setAttribute('data-theme-color', theme.themeColor);
     localStorage.setItem(KEY, JSON.stringify(theme));
   }, [theme]);
-  const value: Ctx = { theme, set: (k, v) => setTheme((t) => ({ ...t, [k]: v })), reset: () => setTheme(DEFAULT_THEME) };
+  const value: Ctx = {
+    theme,
+    set: (k, v) => setTheme((t) => ({ ...t, [k]: v })),
+    reset: () => setTheme(DEFAULT_THEME),
+  };
   return <ThemeCtx.Provider value={value}>{children}</ThemeCtx.Provider>;
 }

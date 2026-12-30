@@ -1,85 +1,231 @@
-const { sel, one, scopeOf } = require('../../helpers/tenantSql');
-const subscriptionService = require('../billing/subscription.service');
+// Tenant dashboard. Sequelize models only. One call builds only the sections the caller may see;
+// hostel-scoped roles only see their own hostels' numbers.
+const { Op, fn, col } = require('sequelize');
 const Decimal = require('decimal.js');
+const {
+  Bed,
+  Hostel,
+  Student,
+  StudentAdmission,
+  StudentDocument,
+  BedAllocation,
+  DepositTransaction,
+  AuditLog,
+  User,
+  Room,
+} = require('../../db/models');
+const { scopeOf } = require('../../helpers/tenantSql');
+const { inScope, countBy } = require('../../helpers/query');
+const { lastMonths, monthStart } = require('../../helpers/months');
+const subscriptionService = require('../billing/subscription.service');
 
-// One call builds only the sections the caller may see; hostel-scoped roles only see their own hostels' numbers.
 const gate = (perms, key) => perms.can(key, { anyScope: true });
-const hostelFilter = (perms, key, col = 'hostel_id') => {
-  const s = scopeOf(perms, key);
-  return s === null ? { sql: '', r: {} } : { sql: ` AND ${col} = ANY(:hs::uuid[])`, r: { hs: s } };
-};
 const n = (v) => Number(v) || 0;
+/** Scope as a where fragment on `column`: {} for org-wide, { [column]: in(ids) } for hostel-scoped roles. */
+const scoped = (perms, key, column = 'hostelId') => {
+  const s = scopeOf(perms, key);
+  return s === null ? {} : { [column]: inScope(s) };
+};
 
 async function build(ctx, perms) {
   const out = { generatedAt: new Date().toISOString() };
+  const t = { transaction: ctx.transaction };
+  const org = { organizationId: ctx.organizationId };
 
   if (gate(perms, 'bed.view')) {
-    const f = hostelFilter(perms, 'bed.view');
-    const by = await sel(ctx, `SELECT status, count(*)::int n FROM beds WHERE organization_id=:o AND deleted_at IS NULL${f.sql} GROUP BY status`, f.r);
-    const c = Object.fromEntries(['available', 'occupied', 'reserved', 'maintenance'].map((k) => [k, n(by.find((x) => x.status === k)?.n)]));
+    const by = await countBy(Bed, { ...org, ...scoped(perms, 'bed.view') }, 'status', ctx);
+    const c = Object.fromEntries(
+      ['available', 'occupied', 'reserved', 'maintenance'].map((k) => [k, n(by[k])]),
+    );
     const total = Object.values(c).reduce((a, b) => a + b, 0);
     const usable = total - c.maintenance;
-    const hf = hostelFilter(perms, 'bed.view', 'h.id');
-    const hostels = await sel(ctx, `SELECT h.id, h.name, h.type,
-        count(b.id)::int total, count(b.id) FILTER (WHERE b.status='occupied')::int occupied,
-        count(b.id) FILTER (WHERE b.status='reserved')::int reserved, count(b.id) FILTER (WHERE b.status='maintenance')::int maintenance
-      FROM hostels h LEFT JOIN beds b ON b.organization_id=h.organization_id AND b.hostel_id=h.id AND b.deleted_at IS NULL
-      WHERE h.organization_id=:o AND h.deleted_at IS NULL${hf.sql} GROUP BY h.id ORDER BY h.name LIMIT 50`, hf.r);
-    out.beds = { ...c, total, occupancyPct: usable ? Math.round(((c.occupied + c.reserved) / usable) * 1000) / 10 : 0, hostels };
+    const hs = await Hostel.findAll({
+      where: { ...org, ...scoped(perms, 'bed.view', 'id') },
+      attributes: ['id', 'name', 'type'],
+      order: [['name', 'ASC']],
+      limit: 50,
+      ...t,
+    });
+    const rows = await Bed.findAll({
+      where: { ...org, hostelId: hs.map((h) => h.id) },
+      attributes: ['hostelId', 'status', [fn('count', col('id')), 'n']],
+      group: ['hostel_id', 'status'],
+      raw: true,
+      ...t,
+    });
+    const per = {};
+    for (const r of rows) (per[r.hostelId] ||= {})[r.status] = n(r.n);
+    const hostels = hs.map((h) => {
+      const b = per[h.id] || {};
+      return {
+        id: h.id,
+        name: h.name,
+        type: h.type,
+        total: Object.values(b).reduce((a, x) => a + x, 0),
+        occupied: b.occupied || 0,
+        reserved: b.reserved || 0,
+        maintenance: b.maintenance || 0,
+      };
+    });
+    out.beds = {
+      ...c,
+      total,
+      occupancyPct: usable ? Math.round(((c.occupied + c.reserved) / usable) * 1000) / 10 : 0,
+      hostels,
+    };
   }
 
   if (gate(perms, 'student.view')) {
-    const f = hostelFilter(perms, 'student.view');
     // Hostel-scoped roles only see students of their hostels (unassigned students are org-wide data).
-    const base = `FROM students WHERE organization_id=:o AND deleted_at IS NULL${f.sql}`;
-    const status = await sel(ctx, `SELECT status, count(*)::int n ${base} GROUP BY status`, f.r);
-    const gender = await sel(ctx, `SELECT gender, count(*)::int n ${base} AND status='active' GROUP BY gender`, f.r);
-    const nw = await one(ctx, `SELECT count(*)::int n ${base} AND created_at >= date_trunc('month', now())`, f.r);
-    const unassigned = await one(ctx, `SELECT count(*)::int n FROM students s WHERE s.organization_id=:o AND s.deleted_at IS NULL AND s.status='active'${f.sql}
-      AND NOT EXISTS (SELECT 1 FROM bed_allocations a WHERE a.organization_id=s.organization_id AND a.student_id=s.id AND a.status IN ('reserved','active'))`, f.r);
-    out.students = { total: status.reduce((a, x) => a + x.n, 0), byStatus: status, activeByGender: gender, newThisMonth: nw.n, withoutBed: unassigned.n };
+    const base = { ...org, ...scoped(perms, 'student.view') };
+    const status = Object.entries(await countBy(Student, base, 'status', ctx)).map(([s, c]) => ({
+      status: s,
+      n: c,
+    }));
+    const gender = Object.entries(
+      await countBy(Student, { ...base, status: 'active' }, 'gender', ctx),
+    ).map(([g, c]) => ({ gender: g, n: c }));
+    const nw = await Student.count({
+      where: { ...base, created_at: { [Op.gte]: monthStart() } },
+      ...t,
+    });
+    const live = await BedAllocation.findAll({
+      where: { ...org, status: ['reserved', 'active'] },
+      attributes: ['studentId'],
+      raw: true,
+      ...t,
+    });
+    const withoutBed = await Student.count({
+      where: {
+        ...base,
+        status: 'active',
+        ...(live.length ? { id: { [Op.notIn]: live.map((x) => x.studentId) } } : {}),
+      },
+      ...t,
+    });
+    out.students = {
+      total: status.reduce((a, x) => a + x.n, 0),
+      byStatus: status,
+      activeByGender: gender,
+      newThisMonth: nw,
+      withoutBed,
+    };
   }
 
   if (gate(perms, 'allocation.view')) {
-    const f = hostelFilter(perms, 'allocation.view');
-    out.movement = await sel(ctx, `SELECT to_char(m, 'Mon YY') label, to_char(m, 'YYYY-MM') ym,
-        (SELECT count(*)::int FROM bed_allocations a WHERE a.organization_id=:o AND a.check_in_at >= m AND a.check_in_at < m + interval '1 month'${f.sql}) check_ins,
-        (SELECT count(*)::int FROM bed_allocations a WHERE a.organization_id=:o AND a.check_out_at >= m AND a.check_out_at < m + interval '1 month'${f.sql}) check_outs
-      FROM generate_series(date_trunc('month', now()) - interval '5 months', date_trunc('month', now()), interval '1 month') m ORDER BY m`, f.r);
-    out.upcoming = await sel(ctx, `SELECT a.id, s.full_name, s.admission_no, a.start_date, h.name hostel_name, r.room_no
-      FROM bed_allocations a JOIN students s ON s.organization_id=a.organization_id AND s.id=a.student_id
-      JOIN hostels h ON h.organization_id=a.organization_id AND h.id=a.hostel_id JOIN rooms r ON r.organization_id=a.organization_id AND r.id=a.room_id
-      WHERE a.organization_id=:o AND a.status='reserved'${f.sql.replace('hostel_id', 'a.hostel_id')} ORDER BY a.start_date LIMIT 5`, f.r);
+    const sc = scoped(perms, 'allocation.view');
+    const months = lastMonths(6);
+    const since = months[0].from;
+    const rows = await BedAllocation.findAll({
+      where: {
+        ...org,
+        ...sc,
+        [Op.or]: [{ checkInAt: { [Op.gte]: since } }, { checkOutAt: { [Op.gte]: since } }],
+      },
+      attributes: ['checkInAt', 'checkOutAt'],
+      raw: true,
+      ...t,
+    });
+    const within = (d, m) => d && new Date(d) >= m.from && new Date(d) < m.to;
+    out.movement = months.map((m) => ({
+      label: m.label,
+      ym: m.ym,
+      check_ins: rows.filter((r) => within(r.checkInAt, m)).length,
+      check_outs: rows.filter((r) => within(r.checkOutAt, m)).length,
+    }));
+    const up = await BedAllocation.findAll({
+      where: { ...org, ...sc, status: 'reserved' },
+      order: [['startDate', 'ASC']],
+      limit: 5,
+      ...t,
+      include: [
+        { model: Student, as: 'student', attributes: ['fullName', 'admissionNo'], paranoid: false },
+        { model: Hostel, as: 'hostel', attributes: ['name'], paranoid: false },
+        { model: Room, as: 'room', attributes: ['roomNo'], paranoid: false },
+      ],
+    });
+    out.upcoming = up.map((a) => ({
+      id: a.id,
+      full_name: a.student?.fullName,
+      admission_no: a.student?.admissionNo,
+      start_date: a.startDate,
+      hostel_name: a.hostel?.name,
+      room_no: a.room?.roomNo,
+    }));
   }
 
   if (gate(perms, 'student_admission.view')) {
-    const f = perms.orgWide.has('student_admission.view') || perms.isOwner ? { sql: '', r: {} } : { sql: ' AND hostel_id = ANY(:hs::uuid[])', r: { hs: scopeOf(perms, 'student_admission.view') } };
-    out.admissions = await sel(ctx, `SELECT status, count(*)::int n FROM student_admissions WHERE organization_id=:o AND deleted_at IS NULL${f.sql} GROUP BY status`, f.r);
+    out.admissions = Object.entries(
+      await countBy(
+        StudentAdmission,
+        { ...org, ...scoped(perms, 'student_admission.view') },
+        'status',
+        ctx,
+      ),
+    ).map(([s, c]) => ({ status: s, n: c }));
   }
 
   if (gate(perms, 'student_document.view')) {
-    out.pendingDocuments = (await one(ctx, "SELECT count(*)::int n FROM student_documents WHERE organization_id=:o AND deleted_at IS NULL AND status='pending'")).n;
+    out.pendingDocuments = await StudentDocument.count({
+      where: { ...org, status: 'pending' },
+      ...t,
+    });
   }
 
   if (gate(perms, 'deposit.view')) {
-    const t = await one(ctx, `SELECT
-        coalesce(sum(amount) FILTER (WHERE kind='collect'),0)::text collected, coalesce(sum(amount) FILTER (WHERE kind='refund'),0)::text refunded,
-        coalesce(sum(amount) FILTER (WHERE kind='forfeit'),0)::text forfeited,
-        coalesce(sum(amount) FILTER (WHERE kind='collect' AND created_at >= date_trunc('month', now())),0)::text collected_month
-      FROM deposit_transactions WHERE organization_id=:o`);
-    out.deposits = { held: new Decimal(t.collected).minus(t.refunded).minus(t.forfeited).toFixed(2), collectedThisMonth: new Decimal(t.collected_month).toFixed(2) };
+    const sums = async (extra = {}) => {
+      const rows = await DepositTransaction.findAll({
+        where: { ...org, ...extra },
+        attributes: ['kind', [fn('sum', col('amount')), 's']],
+        group: ['kind'],
+        raw: true,
+        ...t,
+      });
+      return Object.fromEntries(rows.map((r) => [r.kind, new Decimal(r.s || 0)]));
+    };
+    const all = await sums();
+    const month = await sums({ created_at: { [Op.gte]: monthStart() } });
+    const z = new Decimal(0);
+    out.deposits = {
+      held: (all.collect || z)
+        .minus(all.refund || z)
+        .minus(all.forfeit || z)
+        .toFixed(2),
+      collectedThisMonth: (month.collect || z).toFixed(2),
+    };
   }
 
   if (gate(perms, 'subscription.view')) {
     try {
       const s = await subscriptionService.current(ctx);
-      out.subscription = { status: s.status, plan: s.plan, currentPeriodEnd: s.currentPeriodEnd, trialEndsAt: s.trialEndsAt, usage: s.usage, openInvoices: (s.openInvoices || []).length };
-    } catch { out.subscription = null; }
+      out.subscription = {
+        status: s.status,
+        plan: s.plan,
+        currentPeriodEnd: s.currentPeriodEnd,
+        trialEndsAt: s.trialEndsAt,
+        usage: s.usage,
+        openInvoices: (s.openInvoices || []).length,
+      };
+    } catch {
+      out.subscription = null;
+    }
   }
 
   if (perms.isOwner || gate(perms, 'org_user.view')) {
-    out.activity = await sel(ctx, `SELECT l.id, l.action, l.entity, l.created_at, u.name actor_name
-      FROM audit_logs l LEFT JOIN users u ON u.id = l.actor_user_id WHERE l.organization_id=:o ORDER BY l.created_at DESC LIMIT 8`);
+    const logs = await AuditLog.findAll({
+      where: org,
+      include: [{ model: User, as: 'actor', attributes: ['name'], required: false }],
+      order: [['created_at', 'DESC']],
+      limit: 8,
+      ...t,
+    });
+    out.activity = logs.map((l) => ({
+      id: l.id,
+      action: l.action,
+      entity: l.entity,
+      created_at: l.created_at,
+      actor_name: l.actor?.name ?? null,
+    }));
   }
   return out;
 }

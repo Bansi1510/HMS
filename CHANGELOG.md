@@ -1,5 +1,9 @@
 # Changelog
 ## [Unreleased]
+### Changed
+- **ORM-only data access.** Every service, middleware, seeder and script now uses Sequelize models (49 model factories, one file each, `(sequelize) => Model`). `set_config` and `next_sequence()` are called through the ORM `fn()` (`app/db/dbFunctions.js`). A guard test (`tests/noRawSql.test.js`) fails if `.query(` or raw SQL appears anywhere in `app/` outside `app/db/pgFeatures.js`.
+- **Migrations on `queryInterface`.** Tables, columns, indexes (partial / expression / DESC), unique, foreign-key and check constraints and triggers use `createTable`, `addColumn`, `addIndex`, `addConstraint`, `createTrigger` via `app/db/migrationHelpers.js`. Only what PostgreSQL has no ORM API for (extensions, SQL-bodied functions, RLS policies, GRANT/REVOKE) lives in the single file `app/db/pgFeatures.js`. File names and ids are unchanged, so `sequelize_meta` is unaffected. Verified by running all 16 migrations into a throwaway schema and diffing columns, indexes, constraints, triggers, policies and RLS flags against the live schema (identical apart from equivalent spellings).
+- Default plans are no longer inserted by migration 07; the plans seeder owns them.
 ### Added
 - Phase 0: architecture documentation set.
 - Phase 1: npm-workspaces monorepo (api, web, shared), eslint/prettier, jest/vitest.

@@ -10,34 +10,140 @@ const svc = require('./platform.service');
 
 const ok = (res, data) => res.json({ success: true, data });
 const meta = (req) => ({ ip: req.ip, ua: req.headers['user-agent'] });
-const limiter = rateLimit({ windowMs: 15 * 60_000, limit: config.env === 'test' ? 1000 : 30, standardHeaders: true, legacyHeaders: false });
+const limiter = rateLimit({
+  windowMs: 15 * 60_000,
+  limit: config.env === 'test' ? 1000 : 30,
+  standardHeaders: true,
+  legacyHeaders: false,
+});
 const uuid = z.string().uuid();
 const { platformDb } = require('../../db/platform');
 const { AppError } = require('../../../utils/lib/errors');
-router.use((_req, _res, next) => (platformDb ? next() : next(new AppError(503, 'PLATFORM_DISABLED', 'Platform access is not configured'))));
+router.use((_req, _res, next) =>
+  platformDb
+    ? next()
+    : next(new AppError(503, 'PLATFORM_DISABLED', 'Platform access is not configured')),
+);
 
-router.post('/auth/otp/request', limiter, validate(z.object({ mobile }).strict()), asyncHandler(async (req, res) => ok(res, await pa.requestOtp({ ...req.body, ...meta(req) }))));
-router.post('/auth/otp/verify', limiter, validate(z.object({ mobile, otp: z.string().regex(/^\d{6}$/) }).strict()), asyncHandler(async (req, res) => ok(res, await pa.verifyOtp({ ...req.body, ...meta(req) }))));
-router.post('/auth/password', limiter, validate(z.object({ mobile, password: z.string().min(1).max(128) }).strict()), asyncHandler(async (req, res) => ok(res, await pa.passwordLogin({ ...req.body, ...meta(req) }))));
-router.post('/auth/refresh', limiter, validate(z.object({ refreshToken: z.string().min(20).max(300) }).strict()), asyncHandler(async (req, res) => ok(res, await pa.refresh({ ...req.body, ip: req.ip }))));
+router.post(
+  '/auth/otp/request',
+  limiter,
+  validate(z.object({ mobile }).strict()),
+  asyncHandler(async (req, res) => ok(res, await pa.requestOtp({ ...req.body, ...meta(req) }))),
+);
+router.post(
+  '/auth/otp/verify',
+  limiter,
+  validate(z.object({ mobile, otp: z.string().regex(/^\d{6}$/) }).strict()),
+  asyncHandler(async (req, res) => ok(res, await pa.verifyOtp({ ...req.body, ...meta(req) }))),
+);
+router.post(
+  '/auth/password',
+  limiter,
+  validate(z.object({ mobile, password: z.string().min(1).max(128) }).strict()),
+  asyncHandler(async (req, res) => ok(res, await pa.passwordLogin({ ...req.body, ...meta(req) }))),
+);
+router.post(
+  '/auth/refresh',
+  limiter,
+  validate(z.object({ refreshToken: z.string().min(20).max(300) }).strict()),
+  asyncHandler(async (req, res) => ok(res, await pa.refresh({ ...req.body, ip: req.ip }))),
+);
 
 router.use(pa.authenticatePlatform);
 router.get('/me', (req, res) => ok(res, req.platform));
-router.post('/auth/logout', asyncHandler(async (req, res) => { await pa.logout(req.platform.adminId, req.platform.sessionId); ok(res, { loggedOut: true }); }));
-router.get('/dashboard', asyncHandler(async (_req, res) => ok(res, await svc.dashboard())));
-router.get('/organizations', asyncHandler(async (req, res) => ok(res, await svc.listOrganizations(req.query))));
-router.get('/hostels', asyncHandler(async (req, res) => ok(res, await svc.listHostels(req.query))));
-router.get('/organizations/:id', validate(z.object({ id: uuid }), 'params'), asyncHandler(async (req, res) => {
-  const d = await svc.organizationDetail(req.params.id);
-  await pa.audit({ adminId: req.platform.adminId, action: 'organization.view', targetType: 'organization', targetId: d.id, organizationId: d.id, ip: req.ip, requestId: req.id });
-  ok(res, d);
-}));
+router.post(
+  '/auth/logout',
+  asyncHandler(async (req, res) => {
+    await pa.logout(req.platform.adminId, req.platform.sessionId);
+    ok(res, { loggedOut: true });
+  }),
+);
+router.get(
+  '/dashboard',
+  asyncHandler(async (_req, res) => ok(res, await svc.dashboard())),
+);
+router.get(
+  '/organizations',
+  asyncHandler(async (req, res) => ok(res, await svc.listOrganizations(req.query))),
+);
+router.get(
+  '/hostels',
+  asyncHandler(async (req, res) => ok(res, await svc.listHostels(req.query))),
+);
+router.get(
+  '/organizations/:id',
+  validate(z.object({ id: uuid }), 'params'),
+  asyncHandler(async (req, res) => {
+    const d = await svc.organizationDetail(req.params.id);
+    await pa.audit({
+      adminId: req.platform.adminId,
+      action: 'organization.view',
+      targetType: 'organization',
+      targetId: d.id,
+      organizationId: d.id,
+      ip: req.ip,
+      requestId: req.id,
+    });
+    ok(res, d);
+  }),
+);
 const reason = z.object({ reason: z.string().trim().min(5).max(300) }).strict();
-const setStatus = (status) => asyncHandler(async (req, res) => ok(res, await svc.setOrganizationStatus({ adminId: req.platform.adminId, ip: req.ip, requestId: req.id }, req.params.id, status, req.body.reason)));
-router.post('/organizations/:id/enter', validate(z.object({ id: uuid }), 'params'), pa.requireSuperAdmin, validate(reason), asyncHandler(async (req, res) =>
-  ok(res, await svc.enterOrganization({ adminId: req.platform.adminId, ip: req.ip, requestId: req.id }, req.params.id, req.body.reason))));
-router.post('/organizations/:id/suspend', validate(z.object({ id: uuid }), 'params'), pa.requireSuperAdmin, validate(reason), setStatus('suspended'));
-router.post('/organizations/:id/activate', validate(z.object({ id: uuid }), 'params'), pa.requireSuperAdmin, validate(reason), setStatus('active'));
+const setStatus = (status) =>
+  asyncHandler(async (req, res) =>
+    ok(
+      res,
+      await svc.setOrganizationStatus(
+        { adminId: req.platform.adminId, ip: req.ip, requestId: req.id },
+        req.params.id,
+        status,
+        req.body.reason,
+      ),
+    ),
+  );
+router.post(
+  '/organizations/:id/enter',
+  validate(z.object({ id: uuid }), 'params'),
+  pa.requireSuperAdmin,
+  validate(reason),
+  asyncHandler(async (req, res) =>
+    ok(
+      res,
+      await svc.enterOrganization(
+        { adminId: req.platform.adminId, ip: req.ip, requestId: req.id },
+        req.params.id,
+        req.body.reason,
+      ),
+    ),
+  ),
+);
+router.post(
+  '/organizations/:id/suspend',
+  validate(z.object({ id: uuid }), 'params'),
+  pa.requireSuperAdmin,
+  validate(reason),
+  setStatus('suspended'),
+);
+router.post(
+  '/organizations/:id/activate',
+  validate(z.object({ id: uuid }), 'params'),
+  pa.requireSuperAdmin,
+  validate(reason),
+  setStatus('active'),
+);
 router.use(require('./platform.billing'));
-router.get('/audit-logs', pa.requireSuperAdmin, asyncHandler(async (req, res) => ok(res, await svc.listAudit({ organizationId: req.query.organizationId, page: req.query.page, limit: req.query.limit }))));
+router.get(
+  '/audit-logs',
+  pa.requireSuperAdmin,
+  asyncHandler(async (req, res) =>
+    ok(
+      res,
+      await svc.listAudit({
+        organizationId: req.query.organizationId,
+        page: req.query.page,
+        limit: req.query.limit,
+      }),
+    ),
+  ),
+);
 module.exports = router;

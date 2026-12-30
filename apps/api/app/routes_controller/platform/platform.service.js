@@ -1,133 +1,496 @@
-const { platformDb } = require('../../db/platform');
-const { q, audit } = require('./platform.auth');
+// Super Admin realm services. Sequelize models only, on the platform connection (hms_platform, BYPASSRLS, SELECT on most tables).
+// Aggregates only for tenant data: never student or finance rows of a tenant.
 const crypto = require('crypto');
+const { Op, fn, col } = require('sequelize');
+const { P } = require('../../db/platform');
+const { audit } = require('./platform.auth');
 const { signAccess } = require('../../helpers/tokenService');
 const { sha256 } = require('../auth/auth.service');
+const { D } = require('../billing/money');
 const { notFound, unprocessable } = require('../../../utils/lib/errors');
 
 const SUPPORT_SESSION_MS = 2 * 3600 * 1000; // hard cap; cannot be refreshed
-
+const DAY = 86400000;
 const maskMobile = (m) => (m ? m.slice(0, -4).replace(/\d/g, '*') + m.slice(-4) : m);
+const { monthStart, lastMonths } = require('../../helpers/months');
+/** Counts rows per value of `column`: { value: n }. */
+async function countBy(Model, where, column, extra = {}) {
+  const rows = await Model.findAll({
+    attributes: [column, [fn('count', col('*')), 'n']],
+    where,
+    group: [column],
+    raw: true,
+    ...extra,
+  });
+  return Object.fromEntries(rows.map((r) => [r[column], Number(r.n)]));
+}
+const sumAmount = async (where) =>
+  D(
+    (
+      await P.SubscriptionPayment.findOne({
+        attributes: [[fn('coalesce', fn('sum', col('amount')), 0), 's']],
+        where,
+        raw: true,
+      })
+    ).s,
+  ).toFixed(2);
 
 async function dashboard() {
-  const [orgs] = await q(`SELECT count(*)::int total, count(*) FILTER (WHERE status='active')::int active, count(*) FILTER (WHERE status='suspended')::int suspended,
-    count(*) FILTER (WHERE status='pending')::int pending, count(*) FILTER (WHERE created_at > now() - interval '30 days')::int new_30d FROM organizations WHERE deleted_at IS NULL`);
-  const [u] = await q('SELECT count(*)::int total FROM users WHERE deleted_at IS NULL');
-  const [b] = await q('SELECT count(*)::int total FROM branches WHERE deleted_at IS NULL');
-  const recent = await q(`SELECT o.id, o.name, o.status, o.created_at, (SELECT count(*)::int FROM organization_members m WHERE m.organization_id = o.id AND m.status='active') AS members
-    FROM organizations o WHERE o.deleted_at IS NULL ORDER BY o.created_at DESC LIMIT 5`);
-  const [subs] = await q(`SELECT count(*)::int total, count(*) FILTER (WHERE status='trialing' AND trial_ends_at > now())::int trialing, count(*) FILTER (WHERE status='active' AND current_period_end > now())::int active,
-    count(*) FILTER (WHERE status IN ('expired','cancelled') OR (status='trialing' AND trial_ends_at <= now()))::int lapsed, count(*) FILTER (WHERE status='past_due')::int past_due FROM organization_subscriptions`);
-  const [rev] = await q(`SELECT COALESCE(sum(amount),0)::numeric(14,2) AS total, COALESCE(sum(amount) FILTER (WHERE paid_at > date_trunc('month', now())),0)::numeric(14,2) AS this_month FROM subscription_payments WHERE status='succeeded'`);
-  const [pending] = await q("SELECT count(*)::int n FROM manual_payment_requests WHERE status='pending'");
-  const transactions = await q(`SELECT sp.id, o.name AS organization_name, sp.method, sp.amount, sp.paid_at FROM subscription_payments sp JOIN organizations o ON o.id=sp.organization_id WHERE sp.status='succeeded' ORDER BY sp.paid_at DESC LIMIT 5`);
-  // ---- Insights (aggregates only; never student or finance rows of a tenant) ----
-  const months = "generate_series(date_trunc('month', now()) - interval '5 months', date_trunc('month', now()), interval '1 month') m";
-  const signups = await q(`SELECT to_char(m,'Mon YY') label, (SELECT count(*)::int FROM organizations o WHERE o.deleted_at IS NULL AND o.created_at >= m AND o.created_at < m + interval '1 month') n FROM ${months} ORDER BY m`);
-  const revenueTrend = await q(`SELECT to_char(m,'Mon YY') label, (SELECT COALESCE(sum(amount),0)::text FROM subscription_payments p WHERE p.status='succeeded' AND p.paid_at >= m AND p.paid_at < m + interval '1 month') amount FROM ${months} ORDER BY m`);
-  const planMix = await q(`SELECT p.name, p.code, count(*)::int n FROM organization_subscriptions s JOIN plans p ON p.id = s.plan_id
-    JOIN organizations o ON o.id = s.organization_id AND o.deleted_at IS NULL WHERE s.status IN ('trialing','active','past_due') GROUP BY p.id ORDER BY n DESC`);
-  const [infra] = await q(`SELECT (SELECT count(*)::int FROM hostels WHERE deleted_at IS NULL) hostels,
-      count(*)::int beds, count(*) FILTER (WHERE status='occupied')::int occupied, count(*) FILTER (WHERE status='reserved')::int reserved,
-      count(*) FILTER (WHERE status='available')::int available, count(*) FILTER (WHERE status='maintenance')::int maintenance,
-      (SELECT count(*)::int FROM students WHERE deleted_at IS NULL AND status='active') students FROM beds WHERE deleted_at IS NULL`);
-  const dueSoon = await q(`SELECT o.id, o.name, s.status, p.name plan, COALESCE(CASE WHEN s.status='trialing' THEN s.trial_ends_at END, s.current_period_end) ends_at
-    FROM organization_subscriptions s JOIN organizations o ON o.id=s.organization_id AND o.deleted_at IS NULL JOIN plans p ON p.id=s.plan_id
-    WHERE s.status IN ('trialing','active') AND COALESCE(CASE WHEN s.status='trialing' THEN s.trial_ends_at END, s.current_period_end) BETWEEN now() AND now() + interval '14 days'
-    ORDER BY ends_at LIMIT 6`);
-  const pastDue = await q(`SELECT o.id, o.name, p.name plan, s.grace_ends_at FROM organization_subscriptions s JOIN organizations o ON o.id=s.organization_id AND o.deleted_at IS NULL JOIN plans p ON p.id=s.plan_id WHERE s.status='past_due' ORDER BY s.grace_ends_at LIMIT 6`);
-  const topOrgs = await q(`SELECT o.id, o.name, count(DISTINCT h.id)::int hostels, count(b.id)::int beds, count(b.id) FILTER (WHERE b.status IN ('occupied','reserved'))::int used
-    FROM organizations o LEFT JOIN hostels h ON h.organization_id=o.id AND h.deleted_at IS NULL LEFT JOIN beds b ON b.organization_id=o.id AND b.hostel_id=h.id AND b.deleted_at IS NULL
-    WHERE o.deleted_at IS NULL GROUP BY o.id ORDER BY beds DESC, o.name LIMIT 5`);
-  const [dormant] = await q(`SELECT count(*)::int n FROM organizations o WHERE o.deleted_at IS NULL AND o.status='active' AND NOT EXISTS (SELECT 1 FROM hostels h WHERE h.organization_id=o.id AND h.deleted_at IS NULL)`);
-  return { signups, revenueTrend, planMix, infra, dueSoon, pastDue, topOrgs, orgsWithoutHostel: dormant.n, organizations: orgs, users: u.total, branches: b.total, recentOrganizations: recent, subscriptions: subs, revenue: rev, pendingManualPayments: pending.n, recentTransactions: transactions };
+  const now = new Date();
+  const {
+    Organization,
+    Branch,
+    User,
+    OrganizationMember,
+    OrganizationSubscription,
+    SubscriptionPayment,
+    ManualPaymentRequest,
+    Hostel,
+    Bed,
+    Student,
+    Plan,
+  } = P;
+  const orgs = {
+    total: await Organization.count(),
+    active: await Organization.count({ where: { status: 'active' } }),
+    suspended: await Organization.count({ where: { status: 'suspended' } }),
+    pending: await Organization.count({ where: { status: 'pending' } }),
+    new_30d: await Organization.count({
+      where: { created_at: { [Op.gt]: new Date(now - 30 * DAY) } },
+    }),
+  };
+  const users = await User.count();
+  const branches = await Branch.count();
+  const recentRows = await Organization.findAll({ order: [['created_at', 'DESC']], limit: 5 });
+  const memberCounts = await countBy(
+    OrganizationMember,
+    { organizationId: recentRows.map((o) => o.id), status: 'active' },
+    'organization_id',
+  );
+  const recent = recentRows.map((o) => ({
+    id: o.id,
+    name: o.name,
+    status: o.status,
+    created_at: o.created_at,
+    members: memberCounts[o.id] || 0,
+  }));
+
+  const allSubs = await OrganizationSubscription.findAll({
+    attributes: ['status', 'trialEndsAt', 'currentPeriodEnd'],
+    raw: true,
+  });
+  const subs = {
+    total: allSubs.length,
+    trialing: allSubs.filter((s) => s.status === 'trialing' && new Date(s.trialEndsAt) > now)
+      .length,
+    active: allSubs.filter((s) => s.status === 'active' && new Date(s.currentPeriodEnd) > now)
+      .length,
+    lapsed: allSubs.filter(
+      (s) =>
+        ['expired', 'cancelled'].includes(s.status) ||
+        (s.status === 'trialing' && new Date(s.trialEndsAt) <= now),
+    ).length,
+    past_due: allSubs.filter((s) => s.status === 'past_due').length,
+  };
+  const paid = { status: 'succeeded' };
+  const rev = {
+    total: await sumAmount(paid),
+    this_month: await sumAmount({ ...paid, paidAt: { [Op.gt]: monthStart(now) } }),
+  };
+  const pendingManual = await ManualPaymentRequest.count({ where: { status: 'pending' } });
+  const transactions = (
+    await SubscriptionPayment.findAll({
+      where: paid,
+      include: [{ model: Organization, as: 'organization', attributes: ['name'], paranoid: false }],
+      order: [['paidAt', 'DESC']],
+      limit: 5,
+    })
+  ).map((p) => ({
+    id: p.id,
+    organization_name: p.organization?.name,
+    method: p.method,
+    amount: p.amount,
+    paid_at: p.paidAt,
+  }));
+
+  // ---- Insights ----
+  const months = lastMonths(6, now);
+  const since = months[0].from;
+  const signupRows = await Organization.findAll({
+    attributes: ['created_at'],
+    where: { created_at: { [Op.gte]: since } },
+    raw: true,
+  });
+  const signups = months.map((m) => ({
+    label: m.label,
+    n: signupRows.filter((o) => new Date(o.created_at) >= m.from && new Date(o.created_at) < m.to)
+      .length,
+  }));
+  const payRows = await SubscriptionPayment.findAll({
+    attributes: ['amount', 'paidAt'],
+    where: { ...paid, paidAt: { [Op.gte]: since } },
+    raw: true,
+  });
+  const revenueTrend = months.map((m) => ({
+    label: m.label,
+    amount: payRows
+      .filter((p) => new Date(p.paidAt) >= m.from && new Date(p.paidAt) < m.to)
+      .reduce((a, p) => a.plus(D(p.amount)), D(0))
+      .toString(),
+  }));
+
+  const liveSubs = await OrganizationSubscription.findAll({
+    where: { status: ['trialing', 'active', 'past_due'] },
+    include: [
+      { model: Plan, as: 'plan', attributes: ['name', 'code'] },
+      { model: Organization, as: 'organization', required: true, attributes: ['id', 'name'] },
+    ],
+  });
+  const mix = new Map();
+  for (const s of liveSubs) {
+    const k = s.plan.code;
+    mix.set(k, { name: s.plan.name, code: k, n: (mix.get(k)?.n || 0) + 1 });
+  }
+  const planMix = [...mix.values()].sort((a, b) => b.n - a.n);
+
+  const bedCounts = await countBy(Bed, {}, 'status');
+  const infra = {
+    hostels: await Hostel.count(),
+    beds: Object.values(bedCounts).reduce((a, b) => a + b, 0),
+    occupied: bedCounts.occupied || 0,
+    reserved: bedCounts.reserved || 0,
+    available: bedCounts.available || 0,
+    maintenance: bedCounts.maintenance || 0,
+    students: await Student.count({ where: { status: 'active' } }),
+  };
+  const endsAt = (s) => (s.status === 'trialing' ? s.trialEndsAt : s.currentPeriodEnd);
+  const dueSoon = liveSubs
+    .filter(
+      (s) =>
+        ['trialing', 'active'].includes(s.status) &&
+        endsAt(s) &&
+        new Date(endsAt(s)) >= now &&
+        new Date(endsAt(s)) <= new Date(now.getTime() + 14 * DAY),
+    )
+    .sort((a, b) => new Date(endsAt(a)) - new Date(endsAt(b)))
+    .slice(0, 6)
+    .map((s) => ({
+      id: s.organization.id,
+      name: s.organization.name,
+      status: s.status,
+      plan: s.plan.name,
+      ends_at: endsAt(s),
+    }));
+  const pastDue = liveSubs
+    .filter((s) => s.status === 'past_due')
+    .sort((a, b) => new Date(a.graceEndsAt) - new Date(b.graceEndsAt))
+    .slice(0, 6)
+    .map((s) => ({
+      id: s.organization.id,
+      name: s.organization.name,
+      plan: s.plan.name,
+      grace_ends_at: s.graceEndsAt,
+    }));
+
+  const allOrgs = await Organization.findAll({ attributes: ['id', 'name', 'status'], raw: true });
+  const hostelRows = await Hostel.findAll({ attributes: ['id', 'organizationId'], raw: true });
+  const bedRows = await Bed.findAll({
+    attributes: ['organizationId', 'status', [fn('count', col('id')), 'n']],
+    group: ['organization_id', 'status'],
+    raw: true,
+  });
+  const hostelsBy = {};
+  for (const h of hostelRows) hostelsBy[h.organizationId] = (hostelsBy[h.organizationId] || 0) + 1;
+  const bedsBy = {};
+  const usedBy = {};
+  for (const b of bedRows) {
+    bedsBy[b.organizationId] = (bedsBy[b.organizationId] || 0) + Number(b.n);
+    if (['occupied', 'reserved'].includes(b.status))
+      usedBy[b.organizationId] = (usedBy[b.organizationId] || 0) + Number(b.n);
+  }
+  const topOrgs = allOrgs
+    .map((o) => ({
+      id: o.id,
+      name: o.name,
+      hostels: hostelsBy[o.id] || 0,
+      beds: bedsBy[o.id] || 0,
+      used: usedBy[o.id] || 0,
+    }))
+    .sort((a, b) => b.beds - a.beds || a.name.localeCompare(b.name))
+    .slice(0, 5);
+  const dormant = allOrgs.filter((o) => o.status === 'active' && !hostelsBy[o.id]).length;
+  return {
+    signups,
+    revenueTrend,
+    planMix,
+    infra,
+    dueSoon,
+    pastDue,
+    topOrgs,
+    orgsWithoutHostel: dormant,
+    organizations: orgs,
+    users,
+    branches,
+    recentOrganizations: recent,
+    subscriptions: subs,
+    revenue: rev,
+    pendingManualPayments: pendingManual,
+    recentTransactions: transactions,
+  };
 }
 
 async function listOrganizations({ q: search, status, page = 1, limit = 20 }) {
-  const lim = Math.min(Math.max(Number(limit) || 20, 1), 100); const pg = Math.max(Number(page) || 1, 1);
-  const like = search ? `%${search}%` : null; const st = ['pending', 'active', 'suspended', 'closed'].includes(status) ? status : null;
-  const where = "o.deleted_at IS NULL AND (:like::text IS NULL OR o.name ILIKE :like OR o.slug ILIKE :like) AND (:st::text IS NULL OR o.status = :st)";
-  const rows = await q(`SELECT o.id, o.name, o.slug, o.status, o.city, o.created_at,
-      (SELECT count(*)::int FROM organization_members m WHERE m.organization_id=o.id AND m.status='active') AS members,
-      (SELECT count(*)::int FROM branches b WHERE b.organization_id=o.id AND b.deleted_at IS NULL) AS branches
-    FROM organizations o WHERE ${where} ORDER BY o.created_at DESC LIMIT :lim OFFSET :off`, { like, st, lim, off: (pg - 1) * lim });
-  const [{ count }] = await q(`SELECT count(*)::int count FROM organizations o WHERE ${where}`, { like, st });
-  return { rows, meta: { page: pg, limit: lim, total: count } };
+  const lim = Math.min(Math.max(Number(limit) || 20, 1), 100);
+  const pg = Math.max(Number(page) || 1, 1);
+  const where = {};
+  if (search) {
+    const like = `%${search}%`;
+    where[Op.or] = [{ name: { [Op.iLike]: like } }, { slug: { [Op.iLike]: like } }];
+  }
+  if (['pending', 'active', 'suspended', 'closed'].includes(status)) where.status = status;
+  const { rows, count } = await P.Organization.findAndCountAll({
+    where,
+    order: [['created_at', 'DESC']],
+    limit: lim,
+    offset: (pg - 1) * lim,
+  });
+  const ids = rows.map((o) => o.id);
+  const members = await countBy(
+    P.OrganizationMember,
+    { organizationId: ids, status: 'active' },
+    'organization_id',
+  );
+  const branches = await countBy(P.Branch, { organizationId: ids }, 'organization_id');
+  return {
+    rows: rows.map((o) => ({
+      id: o.id,
+      name: o.name,
+      slug: o.slug,
+      status: o.status,
+      city: o.city,
+      created_at: o.created_at,
+      members: members[o.id] || 0,
+      branches: branches[o.id] || 0,
+    })),
+    meta: { page: pg, limit: lim, total: count },
+  };
 }
 
 /** Aggregates only: no student/finance/PII. Reading a tenant's detail is itself audited by the route. */
 async function organizationDetail(id) {
-  const [o] = await q(`SELECT o.id, o.name, o.slug, o.status, o.email, o.phone, o.city, o.state, o.timezone, o.currency, o.created_at,
-      u.name AS owner_name, u.mobile AS owner_mobile FROM organizations o LEFT JOIN users u ON u.id = o.owner_user_id WHERE o.id=:id AND o.deleted_at IS NULL`, { id });
+  const o = await P.Organization.findByPk(id);
   if (!o) throw notFound('Organization not found');
-  const [c] = await q(`SELECT (SELECT count(*)::int FROM organization_members WHERE organization_id=:id AND status='active') members,
-      (SELECT count(*)::int FROM branches WHERE organization_id=:id AND deleted_at IS NULL) branches,
-      (SELECT count(*)::int FROM roles WHERE organization_id=:id AND is_active) roles`, { id });
-  const { owner_mobile, ...rest } = o;
-  return { ...rest, ownerMobile: maskMobile(owner_mobile), counts: c };
+  const owner = o.ownerUserId
+    ? await P.User.findByPk(o.ownerUserId, { attributes: ['name', 'mobile'] })
+    : null;
+  const counts = {
+    members: await P.OrganizationMember.count({ where: { organizationId: id, status: 'active' } }),
+    branches: await P.Branch.count({ where: { organizationId: id } }),
+    roles: await P.Role.count({ where: { organizationId: id, isActive: true } }),
+  };
+  return {
+    id: o.id,
+    name: o.name,
+    slug: o.slug,
+    status: o.status,
+    email: o.email,
+    phone: o.phone,
+    city: o.city,
+    state: o.state,
+    timezone: o.timezone,
+    currency: o.currency,
+    created_at: o.created_at,
+    owner_name: owner?.name ?? null,
+    ownerMobile: maskMobile(owner?.mobile ?? null),
+    counts,
+  };
 }
 
 async function setOrganizationStatus(adminCtx, id, status, reason) {
-  const [o] = await q('SELECT id, status FROM organizations WHERE id=:id AND deleted_at IS NULL', { id });
+  const o = await P.Organization.findByPk(id, { attributes: ['id', 'status'] });
   if (!o) throw notFound('Organization not found');
   if (o.status === status) throw unprocessable(`Organization is already ${status}`);
-  if (status === 'active' && !['suspended', 'pending'].includes(o.status)) throw unprocessable('Only suspended or pending organizations can be activated');
-  await platformDb.query('UPDATE organizations SET status=:status WHERE id=:id', { replacements: { status, id } });
-  await audit({ ...adminCtx, action: status === 'suspended' ? 'organization.suspend' : 'organization.activate', targetType: 'organization', targetId: id, organizationId: id, detail: { from: o.status, to: status, reason } });
+  if (status === 'active' && !['suspended', 'pending'].includes(o.status))
+    throw unprocessable('Only suspended or pending organizations can be activated');
+  await P.Organization.update({ status }, { where: { id }, silent: true }); // platform holds a column-level grant on status only
+  await audit({
+    ...adminCtx,
+    action: status === 'suspended' ? 'organization.suspend' : 'organization.activate',
+    targetType: 'organization',
+    targetId: id,
+    organizationId: id,
+    detail: { from: o.status, to: status, reason },
+  });
   return { id, status };
 }
 
-const listAudit = ({ organizationId, page = 1, limit = 50 }) => {
+async function listAudit({ organizationId, page = 1, limit = 50 }) {
   const lim = Math.min(Math.max(Number(limit) || 50, 1), 200);
-  return q(`SELECT l.id, l.action, l.target_type, l.target_id, l.organization_id, l.detail, l.ip, l.created_at, a.name AS admin_name
-    FROM platform_audit_logs l LEFT JOIN platform_admins a ON a.id = l.admin_id WHERE (:org::uuid IS NULL OR l.organization_id = :org)
-    ORDER BY l.created_at DESC LIMIT :lim OFFSET :off`, { org: organizationId || null, lim, off: (Math.max(Number(page) || 1, 1) - 1) * lim });
-};
+  const rows = await P.PlatformAuditLog.findAll({
+    where: organizationId ? { organizationId } : {},
+    include: [{ model: P.PlatformAdmin, as: 'admin', attributes: ['name'], required: false }],
+    order: [['created_at', 'DESC']],
+    limit: lim,
+    offset: (Math.max(Number(page) || 1, 1) - 1) * lim,
+  });
+  return rows.map((l) => ({
+    id: l.id,
+    action: l.action,
+    target_type: l.targetType,
+    target_id: l.targetId,
+    organization_id: l.organizationId,
+    detail: l.detail,
+    ip: l.ip,
+    created_at: l.created_at,
+    admin_name: l.admin?.name ?? null,
+  }));
+}
+
 /** Every hostel in the ERP, across all organizations. Bed counts only: no student or finance data. */
 async function listHostels({ q: search, organizationId, type, status, page = 1, limit = 20 }) {
-  const lim = Math.min(Math.max(Number(limit) || 20, 1), 100); const pg = Math.max(Number(page) || 1, 1);
-  const r = {
-    like: search ? `%${String(search).replace(/[%_\\]/g, '\\module.exports = { dashboard, listOrganizations,')}%` : null,
-    org: /^[0-9a-f-]{36}$/i.test(organizationId || '') ? organizationId : null,
-    type: ['boys', 'girls', 'coed'].includes(type) ? type : null, st: ['active', 'inactive'].includes(status) ? status : null, lim, off: (pg - 1) * lim,
+  const lim = Math.min(Math.max(Number(limit) || 20, 1), 100);
+  const pg = Math.max(Number(page) || 1, 1);
+  const where = {};
+  if (/^[0-9a-f-]{36}$/i.test(organizationId || '')) where.organizationId = organizationId;
+  if (['boys', 'girls', 'coed'].includes(type)) where.type = type;
+  if (['active', 'inactive'].includes(status)) where.status = status;
+  if (search) {
+    const like = `%${String(search).replace(/[%_\\]/g, (c) => `\\${c}`)}%`;
+    where[Op.or] = [
+      { name: { [Op.iLike]: like } },
+      { code: { [Op.iLike]: like } },
+      { '$organization.name$': { [Op.iLike]: like } },
+    ];
+  }
+  const include = [
+    {
+      model: P.Organization,
+      as: 'organization',
+      required: true,
+      attributes: ['id', 'name', 'status'],
+    },
+    { model: P.Branch, as: 'branch', attributes: ['name'], required: false },
+  ];
+  const { rows, count } = await P.Hostel.findAndCountAll({
+    where,
+    include,
+    order: [
+      [{ model: P.Organization, as: 'organization' }, 'name', 'ASC'],
+      ['name', 'ASC'],
+    ],
+    limit: lim,
+    offset: (pg - 1) * lim,
+  });
+  const beds = await P.Bed.findAll({
+    attributes: ['hostelId', 'status', [fn('count', col('id')), 'n']],
+    where: { hostelId: rows.map((h) => h.id) },
+    group: ['hostel_id', 'status'],
+    raw: true,
+  });
+  const by = {};
+  for (const b of beds) (by[b.hostelId] ||= {})[b.status] = Number(b.n);
+  const all = await P.Hostel.findAll({
+    attributes: ['organizationId'],
+    where,
+    include: [{ model: P.Organization, as: 'organization', required: true, attributes: [] }],
+    raw: true,
+  });
+  const totalBeds = await P.Bed.count({
+    include: [{ model: P.Hostel, as: 'hostel', required: true, attributes: [] }],
+  });
+  return {
+    rows: rows.map((h) => {
+      const b = by[h.id] || {};
+      return {
+        id: h.id,
+        name: h.name,
+        code: h.code,
+        type: h.type,
+        status: h.status,
+        created_at: h.created_at,
+        organization_id: h.organization.id,
+        organization_name: h.organization.name,
+        organization_status: h.organization.status,
+        branch_name: h.branch?.name ?? null,
+        total_beds: Object.values(b).reduce((x, y) => x + y, 0),
+        occupied: b.occupied || 0,
+        reserved: b.reserved || 0,
+        available: b.available || 0,
+        maintenance: b.maintenance || 0,
+      };
+    }),
+    meta: { page: pg, limit: lim, total: count },
+    summary: {
+      hostels: count,
+      organizations: new Set(all.map((x) => x.organizationId)).size,
+      beds: totalBeds,
+    },
   };
-  const where = `h.deleted_at IS NULL AND (:like::text IS NULL OR h.name ILIKE :like OR h.code ILIKE :like OR o.name ILIKE :like)
-    AND (:org::uuid IS NULL OR h.organization_id = :org) AND (:type::text IS NULL OR h.type = :type) AND (:st::text IS NULL OR h.status = :st)`;
-  const rows = await q(`SELECT h.id, h.name, h.code, h.type, h.status, h.created_at, o.id organization_id, o.name organization_name, o.status organization_status, br.name branch_name,
-      count(b.id)::int total_beds, count(b.id) FILTER (WHERE b.status='occupied')::int occupied, count(b.id) FILTER (WHERE b.status='reserved')::int reserved,
-      count(b.id) FILTER (WHERE b.status='available')::int available, count(b.id) FILTER (WHERE b.status='maintenance')::int maintenance
-    FROM hostels h JOIN organizations o ON o.id = h.organization_id LEFT JOIN branches br ON br.organization_id = h.organization_id AND br.id = h.branch_id
-    LEFT JOIN beds b ON b.organization_id = h.organization_id AND b.hostel_id = h.id AND b.deleted_at IS NULL
-    WHERE ${where} GROUP BY h.id, o.id, br.name ORDER BY o.name, h.name LIMIT :lim OFFSET :off`, r);
-  const [t] = await q(`SELECT count(*)::int hostels, count(DISTINCT h.organization_id)::int organizations,
-      (SELECT count(*)::int FROM beds b JOIN hostels h2 ON h2.organization_id=b.organization_id AND h2.id=b.hostel_id AND h2.deleted_at IS NULL WHERE b.deleted_at IS NULL) beds
-    FROM hostels h JOIN organizations o ON o.id = h.organization_id WHERE ${where}`, r);
-  return { rows, meta: { page: pg, limit: lim, total: t.hostels }, summary: { hostels: t.hostels, organizations: t.organizations, beds: t.beds } };
 }
+
 /**
  * Super Admin opens an organization as its owner ("support session"). Time-boxed (2h, not refreshable), needs a reason,
  * is recorded in the platform audit log, and every change made inside is stamped with the admin in the tenant audit log.
  */
 async function enterOrganization({ adminId, ip, requestId }, orgId, reason) {
-  const [o] = await q(`SELECT o.id, o.name, o.status, ow.user_id owner_user_id, ow.authz_version, ow.user_status
-    FROM organizations o LEFT JOIN LATERAL (
-      SELECT m.user_id, u.authz_version, u.status user_status FROM organization_members m JOIN users u ON u.id = m.user_id AND u.deleted_at IS NULL
-      WHERE m.organization_id = o.id AND m.member_type = 'owner' AND m.status = 'active' AND u.status = 'active' ORDER BY m.created_at LIMIT 1) ow ON true
-    WHERE o.id=:id AND o.deleted_at IS NULL`, { id: orgId });
+  const o = await P.Organization.findByPk(orgId, { attributes: ['id', 'name', 'status'] });
   if (!o) throw notFound('Organization not found');
   if (o.status !== 'active') throw unprocessable('Only an active organization can be entered');
-  if (!o.owner_user_id) throw unprocessable('This organization has no active owner account');
+  const owner = await P.OrganizationMember.findOne({
+    where: { organizationId: orgId, memberType: 'owner', status: 'active' },
+    order: [['created_at', 'ASC']],
+    include: [
+      {
+        model: P.User,
+        required: true,
+        where: { status: 'active' },
+        attributes: ['id', 'authzVersion'],
+      },
+    ],
+  });
+  if (!owner) throw unprocessable('This organization has no active owner account');
   const sid = crypto.randomUUID();
   const exp = new Date(Date.now() + SUPPORT_SESSION_MS);
-  await platformDb.query(
-    `INSERT INTO user_sessions (id, user_id, organization_id, refresh_hash, refresh_expires_at, device_name, platform, ip, impersonated_by)
-     VALUES (:sid,:uid,:oid,:hash,:exp,'Support session','platform',:ip,:aid)`,
-    { replacements: { sid, uid: o.owner_user_id, oid: o.id, hash: sha256(crypto.randomBytes(32).toString('hex')), exp, ip: ip || null, aid: adminId } });
-  await audit({ adminId, action: 'organization.enter', targetType: 'organization', targetId: o.id, organizationId: o.id, detail: { reason, sessionId: sid, expiresAt: exp }, ip, requestId });
+  await P.UserSession.create({
+    id: sid,
+    userId: owner.userId,
+    organizationId: o.id,
+    refreshHash: sha256(crypto.randomBytes(32).toString('hex')),
+    refreshExpiresAt: exp,
+    deviceName: 'Support session',
+    platform: 'platform',
+    ip: ip || null,
+    impersonatedBy: adminId,
+  });
+  await audit({
+    adminId,
+    action: 'organization.enter',
+    targetType: 'organization',
+    targetId: o.id,
+    organizationId: o.id,
+    detail: { reason, sessionId: sid, expiresAt: exp },
+    ip,
+    requestId,
+  });
   return {
-    organization: { id: o.id, name: o.name }, expiresAt: exp,
-    accessToken: signAccess({ userId: o.owner_user_id, organizationId: o.id, sessionId: sid, authzVersion: o.authz_version, expiresIn: '2h' }),
+    organization: { id: o.id, name: o.name },
+    expiresAt: exp,
+    accessToken: signAccess({
+      userId: owner.userId,
+      organizationId: o.id,
+      sessionId: sid,
+      authzVersion: owner.User.authzVersion,
+      expiresIn: '2h',
+    }),
     refreshToken: 'support-session', // deliberately unusable: the session ends at expiry
   };
 }
-module.exports = { enterOrganization, dashboard, listHostels, listOrganizations, organizationDetail, setOrganizationStatus, listAudit };
+module.exports = {
+  enterOrganization,
+  dashboard,
+  listHostels,
+  listOrganizations,
+  organizationDetail,
+  setOrganizationStatus,
+  listAudit,
+};

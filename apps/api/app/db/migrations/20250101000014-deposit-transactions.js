@@ -1,23 +1,55 @@
 'use strict';
-const { enableTenantRls, makeImmutable } = require('../migrationHelpers');
+const h = require('../migrationHelpers');
+const { Op, id, uuid, str, num, createdAt, orgId, createdBy, pg } = h;
 // deposit_transactions: append-only ledger; corrections are new rows, never edits.
 module.exports = {
   async up(qi) {
     await qi.sequelize.transaction(async (tx) => {
-      const q = (s) => qi.sequelize.query(s, { transaction: tx });
-      const base = 'id uuid PRIMARY KEY DEFAULT gen_random_uuid(), organization_id uuid NOT NULL REFERENCES organizations(id)';
-      await q(`CREATE TABLE deposit_transactions (${base}, deposit_id uuid NOT NULL, kind varchar(10) NOT NULL CHECK (kind IN ('collect','refund','forfeit')),
-        amount numeric(12,2) NOT NULL CHECK (amount > 0), receipt_no varchar(30) NOT NULL, mode varchar(10) CHECK (mode IN ('cash','upi','bank','cheque','card')),
-        reference varchar(100), note varchar(300), actor_user_id uuid REFERENCES users(id), created_at timestamptz NOT NULL DEFAULT now(),
-        FOREIGN KEY (organization_id, deposit_id) REFERENCES security_deposits (organization_id, id))`);
-      await q('CREATE UNIQUE INDEX deposit_tx_receipt_uq ON deposit_transactions (organization_id, receipt_no)');
-      await q('CREATE INDEX deposit_tx_idx ON deposit_transactions (organization_id, deposit_id, created_at)');
-      await makeImmutable(qi, 'deposit_transactions', tx); // corrections are new rows, never edits
-      await q('REVOKE UPDATE, DELETE ON deposit_transactions FROM hms_app');
-      await enableTenantRls(qi, 'deposit_transactions', tx);
+      await h.table(
+        qi,
+        tx,
+        'deposit_transactions',
+        {
+          id,
+          organization_id: orgId,
+          deposit_id: uuid({ required: true }),
+          kind: str(10, { required: true }),
+          amount: num(12, 2, { required: true }),
+          receipt_no: str(30, { required: true }),
+          mode: str(10),
+          reference: str(100),
+          note: str(300),
+          actor_user_id: createdBy,
+          created_at: createdAt,
+        },
+        {
+          checks: [
+            ['kind', ['collect', 'refund', 'forfeit']],
+            { fields: ['amount'], where: { amount: { [Op.gt]: 0 } } },
+            ['mode', ['cash', 'upi', 'bank', 'cheque', 'card']],
+          ],
+          fks: [{ fields: ['organization_id', 'deposit_id'], table: 'security_deposits' }],
+        },
+      );
+      await h.index(
+        qi,
+        tx,
+        'deposit_transactions',
+        'deposit_tx_receipt_uq',
+        ['organization_id', 'receipt_no'],
+        { unique: true },
+      );
+      await h.index(qi, tx, 'deposit_transactions', 'deposit_tx_idx', [
+        'organization_id',
+        'deposit_id',
+        'created_at',
+      ]);
+      await h.makeImmutable(qi, 'deposit_transactions', tx); // corrections are new rows, never edits
+      await pg.revoke(qi, tx, 'UPDATE, DELETE', 'deposit_transactions', 'hms_app');
+      await h.enableTenantRls(qi, 'deposit_transactions', tx);
     });
   },
   async down(qi) {
-    await qi.sequelize.query('DROP TABLE IF EXISTS deposit_transactions CASCADE');
+    await qi.dropTable('deposit_transactions', { cascade: true });
   },
 };

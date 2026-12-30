@@ -1,64 +1,106 @@
 'use strict';
-const { addUpdatedAtTrigger, makeImmutable } = require('../migrationHelpers');
+const h = require('../migrationHelpers');
+const { id, uuid, str, chr, json, ts, createdAt, updatedAt, pg } = h;
+// Platform (Super Admin) identities are a SEPARATE realm from tenant users.
 module.exports = {
   async up(qi) {
     await qi.sequelize.transaction(async (tx) => {
-      const q = (s) => qi.sequelize.query(s, { transaction: tx });
-      // Platform (Super Admin) identities are a SEPARATE realm from tenant users.
-      await q(`CREATE TABLE platform_admins (
-        id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-        mobile varchar(20) NOT NULL UNIQUE,
-        name varchar(150) NOT NULL,
-        email varchar(255),
-        role varchar(20) NOT NULL DEFAULT 'super_admin' CHECK (role IN ('super_admin','support')),
-        status varchar(20) NOT NULL DEFAULT 'active' CHECK (status IN ('active','disabled')),
-        last_login_at timestamptz,
-        created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now()
-      )`);
-      await q(`CREATE TABLE platform_admin_sessions (
-        id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-        admin_id uuid NOT NULL REFERENCES platform_admins(id) ON DELETE CASCADE,
-        refresh_hash char(64) NOT NULL, prev_refresh_hash char(64),
-        refresh_expires_at timestamptz NOT NULL,
-        ip varchar(64), user_agent varchar(300),
-        last_seen_at timestamptz NOT NULL DEFAULT now(),
-        revoked_at timestamptz, revoked_reason varchar(40),
-        created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now()
-      )`);
-      await q('CREATE INDEX platform_sessions_admin_idx ON platform_admin_sessions (admin_id) WHERE revoked_at IS NULL');
-      await q(`CREATE TABLE platform_audit_logs (
-        id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-        admin_id uuid REFERENCES platform_admins(id),
-        action varchar(80) NOT NULL,
-        target_type varchar(40), target_id uuid,
-        organization_id uuid,
-        detail jsonb, ip varchar(64), request_id varchar(64),
-        created_at timestamptz NOT NULL DEFAULT now()
-      )`);
-      await q('CREATE INDEX platform_audit_created_idx ON platform_audit_logs (created_at DESC)');
-      await q('CREATE INDEX platform_audit_org_idx ON platform_audit_logs (organization_id, created_at DESC)');
-      await addUpdatedAtTrigger(qi, 'platform_admins', tx);
-      await addUpdatedAtTrigger(qi, 'platform_admin_sessions', tx);
-      await makeImmutable(qi, 'platform_audit_logs', tx);
+      await h.table(
+        qi,
+        tx,
+        'platform_admins',
+        {
+          id,
+          mobile: str(20, { required: true, unique: true }),
+          name: str(150, { required: true }),
+          email: str(255),
+          role: str(20, { required: true, default: 'super_admin' }),
+          status: str(20, { required: true, default: 'active' }),
+          last_login_at: ts(),
+          created_at: createdAt,
+          updated_at: updatedAt,
+        },
+        {
+          checks: [
+            ['role', ['super_admin', 'support']],
+            ['status', ['active', 'disabled']],
+          ],
+        },
+      );
+
+      await h.table(qi, tx, 'platform_admin_sessions', {
+        id,
+        admin_id: uuid({ required: true, ref: 'platform_admins', onDelete: 'CASCADE' }),
+        refresh_hash: chr(64, { required: true }),
+        prev_refresh_hash: chr(64),
+        refresh_expires_at: ts({ required: true }),
+        ip: str(64),
+        user_agent: str(300),
+        last_seen_at: createdAt,
+        revoked_at: ts(),
+        revoked_reason: str(40),
+        created_at: createdAt,
+        updated_at: updatedAt,
+      });
+      await h.index(
+        qi,
+        tx,
+        'platform_admin_sessions',
+        'platform_sessions_admin_idx',
+        ['admin_id'],
+        { where: { revoked_at: null } },
+      );
+
+      await h.table(qi, tx, 'platform_audit_logs', {
+        id,
+        admin_id: uuid({ ref: 'platform_admins' }),
+        action: str(80, { required: true }),
+        target_type: str(40),
+        target_id: uuid(),
+        organization_id: uuid(),
+        detail: json(),
+        ip: str(64),
+        request_id: str(64),
+        created_at: createdAt,
+      });
+      await h.index(qi, tx, 'platform_audit_logs', 'platform_audit_created_idx', [
+        h.desc('created_at'),
+      ]);
+      await h.index(qi, tx, 'platform_audit_logs', 'platform_audit_org_idx', [
+        'organization_id',
+        h.desc('created_at'),
+      ]);
+      await h.addUpdatedAtTrigger(qi, 'platform_admins', tx);
+      await h.addUpdatedAtTrigger(qi, 'platform_admin_sessions', tx);
+      await h.makeImmutable(qi, 'platform_audit_logs', tx);
 
       // hms_app (tenant runtime) must NEVER touch platform tables.
-      await q('REVOKE ALL ON platform_admins, platform_admin_sessions, platform_audit_logs FROM hms_app');
+      await pg.revoke(
+        qi,
+        tx,
+        'ALL',
+        'platform_admins, platform_admin_sessions, platform_audit_logs',
+        'hms_app',
+      );
 
       // Least-privilege grants for the platform role (created by scripts/bootstrapDb.js).
-      await q(`DO $$ BEGIN IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname='hms_platform') THEN
-        GRANT USAGE ON SCHEMA public TO hms_platform;
-        GRANT SELECT ON ALL TABLES IN SCHEMA public TO hms_platform;
-        GRANT SELECT, INSERT, UPDATE ON platform_admins TO hms_platform;
-        GRANT SELECT, INSERT, UPDATE ON platform_admin_sessions TO hms_platform;
-        GRANT SELECT, INSERT ON platform_audit_logs TO hms_platform;
-        GRANT UPDATE (status, updated_at) ON organizations TO hms_platform;
-        GRANT SELECT, INSERT, UPDATE ON otp_requests TO hms_platform;
-        GRANT INSERT ON login_history TO hms_platform;
-        ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT ON TABLES TO hms_platform;
-      END IF; END $$`);
+      const schema = await pg.currentSchema(qi, tx);
+      const G = pg.sqlGrant;
+      await pg.ifRoleExists(qi, tx, 'hms_platform', [
+        `GRANT USAGE ON SCHEMA ${schema} TO hms_platform`,
+        `GRANT SELECT ON ALL TABLES IN SCHEMA ${schema} TO hms_platform`,
+        G('SELECT, INSERT, UPDATE', 'platform_admins', 'hms_platform'),
+        G('SELECT, INSERT, UPDATE', 'platform_admin_sessions', 'hms_platform'),
+        G('SELECT, INSERT', 'platform_audit_logs', 'hms_platform'),
+        G('UPDATE (status, updated_at)', 'organizations', 'hms_platform'),
+        G('SELECT, INSERT, UPDATE', 'otp_requests', 'hms_platform'),
+        G('INSERT', 'login_history', 'hms_platform'),
+        `ALTER DEFAULT PRIVILEGES IN SCHEMA ${schema} GRANT SELECT ON TABLES TO hms_platform`,
+      ]);
     });
   },
   async down(qi) {
-    for (const t of ['platform_audit_logs', 'platform_admin_sessions', 'platform_admins']) await qi.sequelize.query(`DROP TABLE IF EXISTS ${t} CASCADE`);
+    for (const t of ['platform_audit_logs', 'platform_admin_sessions', 'platform_admins'])
+      await qi.dropTable(t, { cascade: true });
   },
 };

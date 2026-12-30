@@ -1,16 +1,71 @@
 /* Maps DevExtreme's generic light theme onto the app's theme tokens (colour, dark mode, font). */
-.hms-grid .dx-widget, .hms-grid .dx-datagrid { font-family: inherit; font-size: 13px; color: rgb(var(--ink)); background: transparent; }
-.hms-grid .dx-datagrid-headers { background: rgb(var(--page)); color: rgb(var(--heading)); border-bottom: 1px solid rgb(var(--line)); }
-.hms-grid .dx-datagrid-headers .dx-header-row > td { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: rgb(var(--heading)); padding: 9px 12px; border-color: rgb(var(--line)); }
-.hms-grid .dx-datagrid-rowsview .dx-row > td { padding: 9px 12px; border-color: rgb(var(--line)); vertical-align: middle; }
-.hms-grid .dx-datagrid-rowsview, .hms-grid .dx-datagrid-content-fixed, .hms-grid .dx-datagrid-container { background: rgb(var(--card)); }
-.hms-grid .dx-datagrid-rowsview .dx-row-alt > td, .hms-grid .dx-datagrid .dx-row-alt > td { background: rgb(var(--page) / .45); }
-.hms-grid .dx-datagrid-rowsview .dx-row.dx-state-hover:not(.dx-selection) > td { background: rgb(var(--primary) / .08) !important; }
-.hms-grid .dx-datagrid-nodata { color: rgb(var(--muted)); }
-.hms-grid .dx-sort-up, .hms-grid .dx-sort-down { color: rgb(var(--primary)); }
-.hms-grid .dx-datagrid-borders > .dx-datagrid-headers, .hms-grid .dx-datagrid-borders .dx-datagrid-rowsview { border-color: rgb(var(--line)); }
-.hms-grid .dx-datagrid-headers .dx-datagrid-action:focus, .hms-grid .dx-datagrid-rowsview .dx-row:focus { outline: 2px solid rgb(var(--primary) / .5); outline-offset: -2px; }
-.hms-grid .dx-datagrid-column-chooser-button .dx-icon { color: rgb(var(--muted)); }
-[data-layout-mode='dark'] .dx-overlay-content, [data-layout-mode='dark'] .dx-popup-content, [data-layout-mode='dark'] .dx-popup-title { background: rgb(var(--card)); color: rgb(var(--ink)); }
-[data-layout-mode='dark'] .dx-list-item, [data-layout-mode='dark'] .dx-checkbox-text { color: rgb(var(--ink)); }
-[data-layout-mode='dark'] .hms-grid .dx-icon { color: rgb(var(--muted)); }
+.hms-grid .dx-widget,
+.hms-grid .dx-datagrid {
+  font-family: inherit;
+  font-size: 13px;
+  color: rgb(var(--ink));
+  background: transparent;
+}
+.hms-grid .dx-datagrid-headers {
+  background: rgb(var(--page));
+  color: rgb(var(--heading));
+  border-bottom: 1px solid rgb(var(--line));
+}
+.hms-grid .dx-datagrid-headers .dx-header-row > td {
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: rgb(var(--heading));
+  padding: 9px 12px;
+  border-color: rgb(var(--line));
+}
+.hms-grid .dx-datagrid-rowsview .dx-row > td {
+  padding: 9px 12px;
+  border-color: rgb(var(--line));
+  vertical-align: middle;
+}
+.hms-grid .dx-datagrid-rowsview,
+.hms-grid .dx-datagrid-content-fixed,
+.hms-grid .dx-datagrid-container {
+  background: rgb(var(--card));
+}
+.hms-grid .dx-datagrid-rowsview .dx-row-alt > td,
+.hms-grid .dx-datagrid .dx-row-alt > td {
+  background: rgb(var(--page) / 0.45);
+}
+.hms-grid .dx-datagrid-rowsview .dx-row.dx-state-hover:not(.dx-selection) > td {
+  background: rgb(var(--primary) / 0.08) !important;
+}
+.hms-grid .dx-datagrid-nodata {
+  color: rgb(var(--muted));
+}
+.hms-grid .dx-sort-up,
+.hms-grid .dx-sort-down {
+  color: rgb(var(--primary));
+}
+.hms-grid .dx-datagrid-borders > .dx-datagrid-headers,
+.hms-grid .dx-datagrid-borders .dx-datagrid-rowsview {
+  border-color: rgb(var(--line));
+}
+.hms-grid .dx-datagrid-headers .dx-datagrid-action:focus,
+.hms-grid .dx-datagrid-rowsview .dx-row:focus {
+  outline: 2px solid rgb(var(--primary) / 0.5);
+  outline-offset: -2px;
+}
+.hms-grid .dx-datagrid-column-chooser-button .dx-icon {
+  color: rgb(var(--muted));
+}
+[data-layout-mode='dark'] .dx-overlay-content,
+[data-layout-mode='dark'] .dx-popup-content,
+[data-layout-mode='dark'] .dx-popup-title {
+  background: rgb(var(--card));
+  color: rgb(var(--ink));
+}
+[data-layout-mode='dark'] .dx-list-item,
+[data-layout-mode='dark'] .dx-checkbox-text {
+  color: rgb(var(--ink));
+}
+[data-layout-mode='dark'] .hms-grid .dx-icon {
+  color: rgb(var(--muted));
+}

@@ -21,17 +21,31 @@ const Users = lazy(() => import('./pages/admin/Users'));
 const OrgProfile = lazy(() => import('./pages/admin/OrgProfile'));
 const Account = lazy(() => import('./pages/admin/Account'));
 const Subscription = lazy(() => import('./pages/subscription/Subscription'));
-const Infra = (n: string) => lazy(() => import('./pages/infrastructure/Pages').then((m: any) => ({ default: m[n] })));
-const Hostels = Infra('Hostels'); const Buildings = Infra('Buildings'); const Floors = Infra('Floors'); const RoomTypes = Infra('RoomTypes'); const Rooms = Infra('Rooms'); const Beds = Infra('Beds'); const Facilities = Infra('Facilities');
-const St = (n: string) => lazy(() => import('./pages/students/Students').then((m: any) => ({ default: m[n] })));
-const Students = St('Students'); const Guardians = St('Guardians'); const Admissions = St('Admissions');
+const Infra = (n: string) =>
+  lazy(() => import('./pages/infrastructure/Pages').then((m: any) => ({ default: m[n] })));
+const Hostels = Infra('Hostels');
+const Buildings = Infra('Buildings');
+const Floors = Infra('Floors');
+const RoomTypes = Infra('RoomTypes');
+const Rooms = Infra('Rooms');
+const Beds = Infra('Beds');
+const Facilities = Infra('Facilities');
+const St = (n: string) =>
+  lazy(() => import('./pages/students/Students').then((m: any) => ({ default: m[n] })));
+const Students = St('Students');
+const Guardians = St('Guardians');
+const Admissions = St('Admissions');
 const StudentDetail = lazy(() => import('./pages/students/StudentDetail'));
-const StudentDocuments = lazy(() => import('./pages/students/StudentDetail').then((m) => ({ default: m.StudentDocuments })));
+const StudentDocuments = lazy(() =>
+  import('./pages/students/StudentDetail').then((m) => ({ default: m.StudentDocuments })),
+);
 const Allocations = lazy(() => import('./pages/allocation/Allocations'));
 const Deposits = lazy(() => import('./pages/allocation/Deposits'));
 const RbacAudit = lazy(() => import('./pages/admin/RbacAudit'));
 
-const qc = new QueryClient({ defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: false, staleTime: 30_000 } } });
+const qc = new QueryClient({
+  defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: false, staleTime: 30_000 } },
+});
 
 /** Route guard. The API is the real gatekeeper; this just avoids rendering screens the user can't use. */
 function Guard({ perm, children }: { perm: string; children: JSX.Element }) {
@@ -40,16 +54,42 @@ function Guard({ perm, children }: { perm: string; children: JSX.Element }) {
   return children;
 }
 const Forbidden = () => (
-  <div className="card mx-auto mt-10 max-w-md p-10 text-center"><Icon name="lock" size={36} className="mx-auto mb-3 text-warning" /><h4>Access denied</h4><p className="mt-1 text-muted">You do not have permission to view this page. Ask an administrator to update your role.</p></div>
+  <div className="card mx-auto mt-10 max-w-md p-10 text-center">
+    <Icon name="lock" size={36} className="mx-auto mb-3 text-warning" />
+    <h4>Access denied</h4>
+    <p className="mt-1 text-muted">
+      You do not have permission to view this page. Ask an administrator to update your role.
+    </p>
+  </div>
 );
-const NotFound = () => <div className="card mx-auto mt-10 max-w-md p-10 text-center"><h4>Page not found</h4></div>;
-const Splash = () => <div className="grid min-h-screen place-items-center"><div className="w-64"><Skeleton rows={3} /></div></div>;
+const NotFound = () => (
+  <div className="card mx-auto mt-10 max-w-md p-10 text-center">
+    <h4>Page not found</h4>
+  </div>
+);
+const Splash = () => (
+  <div className="grid min-h-screen place-items-center">
+    <div className="w-64">
+      <Skeleton rows={3} />
+    </div>
+  </div>
+);
 
 function Routing() {
   const { status } = useAuth();
   if (status === 'loading') return <Splash />;
-  if (status === 'anonymous') return <Routes><Route path="*" element={<Login />} /></Routes>;
-  if (status === 'no-org') return <Routes><Route path="*" element={<NewOrganization standalone />} /></Routes>;
+  if (status === 'anonymous')
+    return (
+      <Routes>
+        <Route path="*" element={<Login />} />
+      </Routes>
+    );
+  if (status === 'no-org')
+    return (
+      <Routes>
+        <Route path="*" element={<NewOrganization standalone />} />
+      </Routes>
+    );
   return (
     <Suspense fallback={<Splash />}>
       <Routes>
@@ -58,34 +98,230 @@ function Routing() {
           <Route path="dashboard" element={<Navigate to="/" replace />} />
           <Route path="organizations/new" element={<NewOrganization />} />
           <Route path="account" element={<Account />} />
-          <Route path="admin/roles" element={<Guard perm="role.view"><Roles /></Guard>} />
-          <Route path="admin/roles/:id/rights" element={<Guard perm="role.assign_permission"><AssignRights /></Guard>} />
-          <Route path="admin/permission-groups" element={<Guard perm="permission_group.view"><Catalogue key="g" initial="group" /></Guard>} />
-          <Route path="admin/permission-modules" element={<Guard perm="permission_module.view"><Catalogue key="m" initial="module" /></Guard>} />
-          <Route path="admin/permission-rights" element={<Guard perm="permission_right.view"><Catalogue key="r" initial="right" /></Guard>} />
-          <Route path="admin/user-roles" element={<Guard perm="user_role.view"><Users /></Guard>} />
-          <Route path="admin/users" element={<Guard perm="org_user.view"><Users /></Guard>} />
-          <Route path="admin/branches" element={<Guard perm="branch.view"><Branches /></Guard>} />
-          <Route path="admin/organization" element={<Guard perm="organization.view"><OrgProfile /></Guard>} />
-          <Route path="admin/menu-order" element={<Guard perm="menu_order.view"><MenuOrder /></Guard>} />
-          <Route path="subscription" element={<Guard perm="subscription.view"><Subscription /></Guard>} />
-          <Route path="subscription/invoices" element={<Guard perm="subscription_invoice.view"><Subscription /></Guard>} />
-          <Route path="subscription/payments" element={<Guard perm="subscription_payment.view"><Subscription /></Guard>} />
-          <Route path="hostels" element={<Guard perm="hostel.view"><Hostels /></Guard>} />
-          <Route path="buildings" element={<Guard perm="building.view"><Buildings /></Guard>} />
-          <Route path="floors" element={<Guard perm="floor.view"><Floors /></Guard>} />
-          <Route path="room-types" element={<Guard perm="room_type.view"><RoomTypes /></Guard>} />
-          <Route path="rooms" element={<Guard perm="room.view"><Rooms /></Guard>} />
-          <Route path="beds" element={<Guard perm="bed.view"><Beds /></Guard>} />
-          <Route path="facilities" element={<Guard perm="facility.view"><Facilities /></Guard>} />
-          <Route path="students" element={<Guard perm="student.view"><Students /></Guard>} />
-          <Route path="students/:id" element={<Guard perm="student.view"><StudentDetail /></Guard>} />
-          <Route path="guardians" element={<Guard perm="guardian.view"><Guardians /></Guard>} />
-          <Route path="admissions" element={<Guard perm="student_admission.view"><Admissions /></Guard>} />
-          <Route path="student-documents" element={<Guard perm="student_document.view"><StudentDocuments /></Guard>} />
-          <Route path="allocations" element={<Guard perm="allocation.view"><Allocations /></Guard>} />
-          <Route path="deposits" element={<Guard perm="deposit.view"><Deposits /></Guard>} />
-          <Route path="admin/audit-logs" element={<Guard perm="role.view"><RbacAudit /></Guard>} />
+          <Route
+            path="admin/roles"
+            element={
+              <Guard perm="role.view">
+                <Roles />
+              </Guard>
+            }
+          />
+          <Route
+            path="admin/roles/:id/rights"
+            element={
+              <Guard perm="role.assign_permission">
+                <AssignRights />
+              </Guard>
+            }
+          />
+          <Route
+            path="admin/permission-groups"
+            element={
+              <Guard perm="permission_group.view">
+                <Catalogue key="g" initial="group" />
+              </Guard>
+            }
+          />
+          <Route
+            path="admin/permission-modules"
+            element={
+              <Guard perm="permission_module.view">
+                <Catalogue key="m" initial="module" />
+              </Guard>
+            }
+          />
+          <Route
+            path="admin/permission-rights"
+            element={
+              <Guard perm="permission_right.view">
+                <Catalogue key="r" initial="right" />
+              </Guard>
+            }
+          />
+          <Route
+            path="admin/user-roles"
+            element={
+              <Guard perm="user_role.view">
+                <Users />
+              </Guard>
+            }
+          />
+          <Route
+            path="admin/users"
+            element={
+              <Guard perm="org_user.view">
+                <Users />
+              </Guard>
+            }
+          />
+          <Route
+            path="admin/branches"
+            element={
+              <Guard perm="branch.view">
+                <Branches />
+              </Guard>
+            }
+          />
+          <Route
+            path="admin/organization"
+            element={
+              <Guard perm="organization.view">
+                <OrgProfile />
+              </Guard>
+            }
+          />
+          <Route
+            path="admin/menu-order"
+            element={
+              <Guard perm="menu_order.view">
+                <MenuOrder />
+              </Guard>
+            }
+          />
+          <Route
+            path="subscription"
+            element={
+              <Guard perm="subscription.view">
+                <Subscription />
+              </Guard>
+            }
+          />
+          <Route
+            path="subscription/invoices"
+            element={
+              <Guard perm="subscription_invoice.view">
+                <Subscription />
+              </Guard>
+            }
+          />
+          <Route
+            path="subscription/payments"
+            element={
+              <Guard perm="subscription_payment.view">
+                <Subscription />
+              </Guard>
+            }
+          />
+          <Route
+            path="hostels"
+            element={
+              <Guard perm="hostel.view">
+                <Hostels />
+              </Guard>
+            }
+          />
+          <Route
+            path="buildings"
+            element={
+              <Guard perm="building.view">
+                <Buildings />
+              </Guard>
+            }
+          />
+          <Route
+            path="floors"
+            element={
+              <Guard perm="floor.view">
+                <Floors />
+              </Guard>
+            }
+          />
+          <Route
+            path="room-types"
+            element={
+              <Guard perm="room_type.view">
+                <RoomTypes />
+              </Guard>
+            }
+          />
+          <Route
+            path="rooms"
+            element={
+              <Guard perm="room.view">
+                <Rooms />
+              </Guard>
+            }
+          />
+          <Route
+            path="beds"
+            element={
+              <Guard perm="bed.view">
+                <Beds />
+              </Guard>
+            }
+          />
+          <Route
+            path="facilities"
+            element={
+              <Guard perm="facility.view">
+                <Facilities />
+              </Guard>
+            }
+          />
+          <Route
+            path="students"
+            element={
+              <Guard perm="student.view">
+                <Students />
+              </Guard>
+            }
+          />
+          <Route
+            path="students/:id"
+            element={
+              <Guard perm="student.view">
+                <StudentDetail />
+              </Guard>
+            }
+          />
+          <Route
+            path="guardians"
+            element={
+              <Guard perm="guardian.view">
+                <Guardians />
+              </Guard>
+            }
+          />
+          <Route
+            path="admissions"
+            element={
+              <Guard perm="student_admission.view">
+                <Admissions />
+              </Guard>
+            }
+          />
+          <Route
+            path="student-documents"
+            element={
+              <Guard perm="student_document.view">
+                <StudentDocuments />
+              </Guard>
+            }
+          />
+          <Route
+            path="allocations"
+            element={
+              <Guard perm="allocation.view">
+                <Allocations />
+              </Guard>
+            }
+          />
+          <Route
+            path="deposits"
+            element={
+              <Guard perm="deposit.view">
+                <Deposits />
+              </Guard>
+            }
+          />
+          <Route
+            path="admin/audit-logs"
+            element={
+              <Guard perm="role.view">
+                <RbacAudit />
+              </Guard>
+            }
+          />
           <Route path="*" element={<NotFound />} />
         </Route>
       </Routes>
@@ -95,11 +331,28 @@ function Routing() {
 /** Two separate realms: /platform/* (Super Admin, own session) vs everything else (tenant app, AuthProvider). */
 function Realm() {
   const { pathname } = useLocation();
-  if (pathname === '/platform' || pathname.startsWith('/platform/')) return <Suspense fallback={<Splash />}><PlatformApp /></Suspense>;
-  return <AuthProvider><Routing /></AuthProvider>;
+  if (pathname === '/platform' || pathname.startsWith('/platform/'))
+    return (
+      <Suspense fallback={<Splash />}>
+        <PlatformApp />
+      </Suspense>
+    );
+  return (
+    <AuthProvider>
+      <Routing />
+    </AuthProvider>
+  );
 }
 export default function App() {
   return (
-    <QueryClientProvider client={qc}><ThemeProvider><ToastProvider><BrowserRouter><Realm /></BrowserRouter></ToastProvider></ThemeProvider></QueryClientProvider>
+    <QueryClientProvider client={qc}>
+      <ThemeProvider>
+        <ToastProvider>
+          <BrowserRouter>
+            <Realm />
+          </BrowserRouter>
+        </ToastProvider>
+      </ThemeProvider>
+    </QueryClientProvider>
   );
 }

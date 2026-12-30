@@ -11,7 +11,10 @@ test('unknown route -> 404 envelope', async () => {
   expect(r.body.success).toBe(false);
 });
 test('malformed json -> 400, no stack', async () => {
-  const r = await request(app).post('/api/v1/x').set('Content-Type', 'application/json').send('{bad');
+  const r = await request(app)
+    .post('/api/v1/x')
+    .set('Content-Type', 'application/json')
+    .send('{bad');
   expect(r.status).toBe(400);
   expect(JSON.stringify(r.body)).not.toMatch(/at .*\.js/);
 });

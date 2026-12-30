@@ -12,7 +12,8 @@ const addCycle = (date, cycle) => addMonths(date, cycle === 'yearly' ? 12 : 1);
 const addDays = (date, n) => new Date(new Date(date).getTime() + n * 86400000);
 /** Financial-year label for invoice numbering, e.g. 2026-27 (April start). */
 function financialYear(date = new Date()) {
-  const y = date.getUTCFullYear(); const m = date.getUTCMonth();
+  const y = date.getUTCFullYear();
+  const m = date.getUTCMonth();
   const start = m >= 3 ? y : y - 1;
   return `${start}-${String((start + 1) % 100).padStart(2, '0')}`;
 }

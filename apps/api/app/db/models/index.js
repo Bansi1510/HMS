@@ -8,7 +8,10 @@ const associate = require('./associations');
 
 function buildModels(connection) {
   const db = {};
-  for (const file of fs.readdirSync(__dirname).filter((f) => f.endsWith('.model.js')).sort()) {
+  for (const file of fs
+    .readdirSync(__dirname)
+    .filter((f) => f.endsWith('.model.js'))
+    .sort()) {
     const model = require(path.join(__dirname, file))(connection);
     db[model.name] = model;
   }

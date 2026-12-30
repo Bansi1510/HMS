@@ -1,1 +1,5 @@
-module.exports = { ...require('./permissions'), ...require('./constants'), ...require('./catalogue') };
+module.exports = {
+  ...require('./permissions'),
+  ...require('./constants'),
+  ...require('./catalogue'),
+};
