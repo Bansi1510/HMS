@@ -380,6 +380,7 @@ function Overview() {
                       .filter(
                         (g) =>
                           ![
+                            'dashboard',
                             'administration',
                             'subscription',
                             'infrastructure',

@@ -26,6 +26,7 @@ const money = z.coerce
 const optionalGroups = GROUPS.map((g) => g.code).filter(
   (c) =>
     ![
+      'dashboard',
       'administration',
       'subscription',
       'infrastructure',

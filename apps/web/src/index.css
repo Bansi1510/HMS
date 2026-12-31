@@ -159,3 +159,30 @@ html[data-support] aside {
 html[data-support] main {
   padding-top: 120px;
 }
+
+/* Hostel spinner: the building outline draws itself in a loop while a roof-line ring turns around it. */
+@keyframes hms-draw {
+  0% {
+    stroke-dashoffset: 60;
+  }
+  60%,
+  100% {
+    stroke-dashoffset: 0;
+  }
+}
+@keyframes hms-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.hms-spinner .hms-ring {
+  transform-origin: 12px 12px;
+  animation: hms-spin 1.2s linear infinite;
+}
+.hms-spinner .hms-building {
+  stroke-dasharray: 60;
+  animation: hms-draw 1.4s ease-in-out infinite;
+}
+button .hms-spinner {
+  color: inherit;
+}

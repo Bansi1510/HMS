@@ -6,7 +6,7 @@ import { ThemeProvider } from './lib/theme';
 import { ToastProvider } from './components/ui/Toast';
 import { AppLayout } from './components/layout/AppLayout';
 import { Icon } from './components/ui/Icon';
-import { Skeleton } from './components/ui/Common';
+import { Spinner } from './components/ui/Common';
 import Login from './pages/auth/Login';
 import NewOrganization from './pages/auth/NewOrganization';
 import Dashboard from './pages/Dashboard';
@@ -51,6 +51,9 @@ const Expenses = lazy(() => import('./pages/finance/Pages').then((m) => ({ defau
 const Fines = lazy(() => import('./pages/finance/Pages').then((m) => ({ default: m.Fines })));
 const FeeInvoices = lazy(() => import('./pages/finance/Invoices'));
 const FeePayments = lazy(() => import('./pages/finance/Payments'));
+const Attendance = lazy(() => import('./pages/attendance/Attendance'));
+const Leaves = lazy(() => import('./pages/attendance/Leaves'));
+const HostelDashboard = lazy(() => import('./pages/HostelDashboard'));
 const MoneyLedger = lazy(() => import('./pages/finance/Ledger'));
 const RbacAudit = lazy(() => import('./pages/admin/RbacAudit'));
 
@@ -80,9 +83,7 @@ const NotFound = () => (
 );
 const Splash = () => (
   <div className="grid min-h-screen place-items-center">
-    <div className="w-64">
-      <Skeleton rows={3} />
-    </div>
+    <Spinner size={56} />
   </div>
 );
 
@@ -106,6 +107,7 @@ function Routing() {
       <Routes>
         <Route element={<AppLayout />}>
           <Route index element={<Dashboard />} />
+          <Route path="dashboard" element={<Dashboard />} />
           <Route path="dashboard" element={<Navigate to="/" replace />} />
           <Route path="login" element={<Navigate to="/" replace />} />
           <Route path="organizations/new" element={<NewOrganization />} />
@@ -374,6 +376,23 @@ function Routing() {
               </Guard>
             }
           />
+          <Route
+            path="attendance"
+            element={
+              <Guard perm="attendance.view">
+                <Attendance />
+              </Guard>
+            }
+          />
+          <Route
+            path="leaves"
+            element={
+              <Guard perm="leave.view">
+                <Leaves />
+              </Guard>
+            }
+          />
+          <Route path="hostel-dashboard/:id" element={<HostelDashboard />} />
           <Route
             path="finance/ledger"
             element={

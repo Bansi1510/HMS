@@ -12,6 +12,7 @@ interface Admin {
 }
 const Ctx = createContext<{ admin: Admin; logout: () => Promise<void> }>(null as any);
 export const usePlatform = () => useContext(Ctx);
+const Home = lazy(() => import('./PlatformHome'));
 const Dashboard = lazy(() => import('./PlatformDashboard'));
 const Organizations = lazy(() => import('./PlatformOrganizations'));
 const Hostels = lazy(() => import('./PlatformHostels'));
@@ -34,16 +35,16 @@ function Shell() {
         </div>
         <nav className="flex gap-1" aria-label="Platform navigation">
           <NavLink end to="/platform" className={link}>
+            <Icon name="building" size={16} />
+            Hostels
+          </NavLink>
+          <NavLink to="/platform/dashboard" className={link}>
             <Icon name="dashboard" size={16} />
             Dashboard
           </NavLink>
           <NavLink to="/platform/organizations" className={link}>
             <Icon name="building" size={16} />
             Organizations
-          </NavLink>
-          <NavLink to="/platform/hostels" className={link}>
-            <Icon name="building" size={16} />
-            Hostels
           </NavLink>
           <NavLink to="/platform/billing" className={link}>
             <Icon name="wallet" size={16} />
@@ -120,7 +121,8 @@ export default function PlatformApp() {
     <Ctx.Provider value={{ admin, logout }}>
       <Routes>
         <Route path="/platform" element={<Shell />}>
-          <Route index element={<Dashboard />} />
+          <Route index element={<Home />} />
+          <Route path="dashboard" element={<Dashboard />} />
           <Route path="organizations" element={<Organizations />} />
           <Route path="hostels" element={<Hostels />} />
           <Route path="billing" element={<Billing />} />

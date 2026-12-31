@@ -15,6 +15,7 @@ const DEFAULT_ACTIONS = [
   'cancel',
 ];
 const IMPLEMENTED_MODULES = new Set([
+  'dashboard',
   'permission_group',
   'permission_module',
   'permission_right',
@@ -47,6 +48,8 @@ const IMPLEMENTED_MODULES = new Set([
   'fine',
   'expense',
   'ledger',
+  'attendance',
+  'leave',
 ]);
 const extra = new Set(); // for tests / dynamic registration
 

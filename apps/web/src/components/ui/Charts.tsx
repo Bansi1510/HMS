@@ -1,10 +1,10 @@
 import { ReactNode } from 'react';
 
 export const COLORS = {
-  success: '#0ab39c',
-  info: '#299cdb',
-  warning: '#f7b84b',
-  danger: '#f06548',
+  success: '#10b981',
+  info: '#3b82f6',
+  warning: '#f59e0b',
+  danger: '#ef4444',
   muted: '#cfd4de',
   primary: '#405189',
 };
@@ -88,10 +88,20 @@ export function Bars({
     <div>
       <svg
         viewBox={`0 0 ${W} ${H + 22}`}
-        className="w-full"
+        className="mx-auto max-h-56 w-full"
         role="img"
         aria-label={series.join(' and ')}
       >
+        <defs>
+          <linearGradient id="bar-a" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor="#34d399" />
+            <stop offset="100%" stopColor="#059669" />
+          </linearGradient>
+          <linearGradient id="bar-b" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor="#fbbf24" />
+            <stop offset="100%" stopColor="#f97316" />
+          </linearGradient>
+        </defs>
         {[0, 0.5, 1].map((t) => (
           <line key={t} x1="0" x2={W} y1={H - t * H} y2={H - t * H} stroke="#eef0f4" />
         ))}
@@ -102,8 +112,8 @@ export function Bars({
               width={g * (two ? 0.3 : 0.5)}
               y={H - (d.a / max) * H}
               height={(d.a / max) * H}
-              rx="2"
-              fill={COLORS.success}
+              rx="3"
+              fill="url(#bar-a)"
             >
               <title>{`${d.label}: ${d.a} ${series[0]}`}</title>
             </rect>
@@ -113,8 +123,8 @@ export function Bars({
                 width={g * 0.3}
                 y={H - ((d.b ?? 0) / max) * H}
                 height={((d.b ?? 0) / max) * H}
-                rx="2"
-                fill={COLORS.warning}
+                rx="3"
+                fill="url(#bar-b)"
               >
                 <title>{`${d.label}: ${d.b} ${series[1]}`}</title>
               </rect>
@@ -132,12 +142,12 @@ export function Bars({
       </svg>
       <div className="mt-2 flex gap-4 text-xs text-muted">
         <span className="flex items-center gap-1">
-          <i className="h-2 w-2 rounded-sm" style={{ background: COLORS.success }} />
+          <i className="h-2 w-2 rounded-sm" style={{ background: '#10b981' }} />
           {series[0]}
         </span>
         {two && (
           <span className="flex items-center gap-1">
-            <i className="h-2 w-2 rounded-sm" style={{ background: COLORS.warning }} />
+            <i className="h-2 w-2 rounded-sm" style={{ background: '#f97316' }} />
             {series[1]}
           </span>
         )}
@@ -195,8 +205,11 @@ export const Meter = ({ pct, color }: { pct: number; color: string }) => (
     aria-valuemax={100}
   >
     <div
-      className="h-full rounded-full"
-      style={{ width: `${Math.min(100, pct)}%`, background: color }}
+      className="h-full rounded-full transition-all"
+      style={{
+        width: `${Math.min(100, pct)}%`,
+        background: `linear-gradient(90deg,${color}99,${color})`,
+      }}
     />
   </div>
 );
@@ -235,15 +248,23 @@ export const Card = ({
   children,
   right,
   className = '',
+  accent,
 }: {
+  accent?: string;
   title: string;
   children: ReactNode;
   right?: ReactNode;
   className?: string;
 }) => (
-  <section className={`card ${className}`}>
+  <section
+    className={`card overflow-hidden ${className}`}
+    style={accent ? { borderTop: `3px solid ${accent}` } : undefined}
+  >
     <header className="flex items-center justify-between border-b border-line px-5 py-3">
-      <h5 className="text-sm font-semibold">{title}</h5>
+      <h5 className="flex items-center gap-2 text-sm font-semibold">
+        {accent && <i className="h-2.5 w-2.5 rounded-full" style={{ background: accent }} />}
+        {title}
+      </h5>
       {right}
     </header>
     <div className="p-5">{children}</div>

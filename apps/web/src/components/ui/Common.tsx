@@ -2,12 +2,27 @@ import type { ReactNode } from 'react';
 import { Icon } from './Icon';
 import { ApiError } from '../../lib/api';
 
-export const Spinner = ({ className = '' }: { className?: string }) => (
-  <span
-    className={`inline-block h-4 w-4 animate-spin rounded-full border-2 border-primary border-t-transparent ${className}`}
+/** Hostel-themed loader: a building that draws itself inside a turning ring. Size follows the font (1em) unless overridden. */
+export const Spinner = ({ className = '', size = 18 }: { className?: string; size?: number }) => (
+  <svg
+    className={`hms-spinner inline-block align-middle text-primary ${className}`}
+    width={size}
+    height={size}
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="1.8"
+    strokeLinecap="round"
+    strokeLinejoin="round"
     role="status"
     aria-label="Loading"
-  />
+  >
+    <circle className="hms-ring" cx="12" cy="12" r="10.5" strokeDasharray="16 50" opacity="0.9" />
+    <path
+      className="hms-building"
+      d="M8 18V7l4-2.5L16 7v11M6 18h12M10.5 18v-3h3v3M10.5 9.5h.01M13.5 9.5h.01M10.5 12.2h.01M13.5 12.2h.01"
+    />
+  </svg>
 );
 export const Skeleton = ({ rows = 5 }: { rows?: number }) => (
   <div className="space-y-2 p-4" aria-busy="true">

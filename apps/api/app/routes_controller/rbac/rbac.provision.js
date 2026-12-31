@@ -155,7 +155,9 @@ async function syncSystemRoles(ctx) {
         await RolePermission.findAll({ where: { roleId: role.id }, transaction: ctx.transaction })
       ).map((p) => p.rightId),
     );
-    const add = rights.filter((r) => t.match(r.key) && !have.has(r.id));
+    const add = rights.filter(
+      (r) => (t.match(r.key) || r.key === 'dashboard.view') && !have.has(r.id),
+    );
     if (add.length)
       await RolePermission.bulkCreate(
         add.map((r) => ({ organizationId: ctx.organizationId, roleId: role.id, rightId: r.id })),

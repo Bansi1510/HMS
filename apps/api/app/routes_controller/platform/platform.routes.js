@@ -7,6 +7,7 @@ const config = require('../../../config');
 const { mobile } = require('../auth/auth.schemas');
 const pa = require('./platform.auth');
 const svc = require('./platform.service');
+const hostels = require('./platform.hostels');
 
 const ok = (res, data) => res.json({ success: true, data });
 const meta = (req) => ({ ip: req.ip, ua: req.headers['user-agent'] });
@@ -42,7 +43,11 @@ router.post(
   limiter,
   validate(
     z
-      .object({ username: z.string().trim().min(3).max(40).optional(), mobile: mobile.optional(), password: z.string().min(1).max(128) })
+      .object({
+        username: z.string().trim().min(3).max(40).optional(),
+        mobile: mobile.optional(),
+        password: z.string().min(1).max(128),
+      })
       .strict()
       .refine((b) => b.username || b.mobile, 'Enter your username'),
   ),
@@ -75,6 +80,53 @@ router.get(
 router.get(
   '/hostels',
   asyncHandler(async (req, res) => ok(res, await svc.listHostels(req.query))),
+);
+
+const txt = (n) => z.string().trim().min(1).max(n);
+const optTxt = (n) => z.string().trim().max(n).optional().nullable();
+const hostelBody = {
+  code: z.string().trim().min(1).max(30),
+  name: txt(150),
+  type: z.enum(['boys', 'girls', 'coed']),
+  address: optTxt(500),
+  phone: optTxt(20),
+  email: z.string().trim().email().max(255).optional().nullable().or(z.literal('')),
+};
+const clean = (o) =>
+  Object.fromEntries(Object.entries(o).map(([k, v]) => [k, v === '' ? null : v]));
+const adminCtx = (req) => ({ adminId: req.platform.adminId, ip: req.ip, requestId: req.id });
+router.post(
+  '/hostels',
+  pa.requireSuperAdmin,
+  validate(z.object({ organizationId: uuid, branchId: uuid.optional(), ...hostelBody }).strict()),
+  asyncHandler(async (req, res) => {
+    const out = await hostels.createHostel(adminCtx(req), clean(req.body));
+    res.status(201);
+    ok(res, out);
+  }),
+);
+router.patch(
+  '/hostels/:id',
+  validate(z.object({ id: uuid }), 'params'),
+  pa.requireSuperAdmin,
+  validate(
+    z
+      .object({ ...hostelBody, status: z.enum(['active', 'inactive']) })
+      .partial()
+      .strict()
+      .refine((o) => Object.keys(o).length > 0, 'Nothing to update'),
+  ),
+  asyncHandler(async (req, res) =>
+    ok(res, await hostels.updateHostel(adminCtx(req), req.params.id, clean(req.body))),
+  ),
+);
+router.delete(
+  '/hostels/:id',
+  validate(z.object({ id: uuid }), 'params'),
+  pa.requireSuperAdmin,
+  asyncHandler(async (req, res) =>
+    ok(res, await hostels.deleteHostel(adminCtx(req), req.params.id)),
+  ),
 );
 router.get(
   '/organizations/:id',
@@ -110,7 +162,9 @@ router.post(
   '/organizations/:id/enter',
   validate(z.object({ id: uuid }), 'params'),
   pa.requireSuperAdmin,
-  validate(z.object({ reason: z.string().trim().max(300).optional(), userId: uuid.optional() }).strict()),
+  validate(
+    z.object({ reason: z.string().trim().max(300).optional(), userId: uuid.optional() }).strict(),
+  ),
   asyncHandler(async (req, res) =>
     ok(
       res,

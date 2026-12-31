@@ -13,6 +13,12 @@ const m = (code, name, route, actions = STD, icon) => ({
 
 const GROUPS = [
   {
+    code: 'dashboard',
+    name: 'Dashboard',
+    icon: 'dashboard',
+    modules: [m('dashboard', 'Dashboard', '/dashboard', VIEW)],
+  },
+  {
     code: 'administration',
     name: 'Administration',
     icon: 'shield',
@@ -238,10 +244,7 @@ const GROUPS = [
     code: 'reports',
     name: 'Reports',
     icon: 'chart',
-    modules: [
-      m('report', 'Reports', '/reports', ['view', 'export', 'print']),
-      m('dashboard', 'Dashboard', '/dashboard', VIEW),
-    ],
+    modules: [m('report', 'Reports', '/reports', ['view', 'export', 'print'])],
   },
 ];
 
@@ -257,6 +260,7 @@ module.exports = { GROUPS, STD, RESERVED_PREFIXES, allKeys, moduleActions };
 // ---- plan gating helpers (used by API + web) ----
 // Groups every plan includes. All other groups need a `group.<code>` flag on the plan (default deny).
 const ALWAYS_ON_GROUPS = [
+  'dashboard',
   'administration',
   'subscription',
   'infrastructure',

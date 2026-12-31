@@ -1,6 +1,7 @@
 import { ReactNode } from 'react';
+import { supportSession } from '../lib/support';
 import { useQuery } from '@tanstack/react-query';
-import { Link } from 'react-router-dom';
+import { Link, Navigate, useSearchParams } from 'react-router-dom';
 import { api } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { Icon } from '../components/ui/Icon';
@@ -73,6 +74,10 @@ export default function Dashboard() {
     refetchInterval: 60_000,
   });
   const d = q.data;
+  const [params] = useSearchParams();
+  // An organization with a single hostel opens straight on that hostel's dashboard (?all=1 shows the organization view).
+  if (d?.beds?.hostels?.length === 1 && !params.get('all'))
+    return <Navigate to={`/hostel-dashboard/${d.beds.hostels[0].id}`} replace />;
   const hour = new Date().getHours();
   const greet = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
   const quick = QUICK.filter((x) => can(x.perm));
@@ -97,7 +102,8 @@ export default function Dashboard() {
         <div className="min-w-0 flex-1">
           <h5 className="text-base">{greet}</h5>
           <p className="text-muted">
-            {org?.name} {me?.isOwner ? '· Organization Owner' : ''}
+            {org?.name}{' '}
+            {supportSession.get() ? '· System Admin' : me?.isOwner ? '· Organization Owner' : ''}
           </p>
         </div>
         {quick.length > 0 && (
@@ -216,7 +222,13 @@ export default function Dashboard() {
                           <li key={h.id}>
                             <div className="mb-1 flex items-center justify-between">
                               <span className="font-medium text-heading">
-                                {h.name} <Badge tone="muted">{h.type}</Badge>
+                                <Link
+                                  className="hover:text-primary"
+                                  to={`/hostel-dashboard/${h.id}`}
+                                >
+                                  {h.name}
+                                </Link>{' '}
+                                <Badge tone="muted">{h.type}</Badge>
                               </span>
                               <span className="text-xs text-muted">
                                 {h.occupied + h.reserved}/{usable} beds · {Math.round(p)}%

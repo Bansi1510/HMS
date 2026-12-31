@@ -9,15 +9,16 @@ import { Modal } from '../../components/ui/Modal';
 import { Badge, Skeleton, Spinner, errMsg } from '../../components/ui/Common';
 
 /** Opens the hostel (organization) in the main app as the chosen user. System Admin only; no permission checks apply inside. */
-function useLogin(orgId: string) {
+export function useLogin(orgId: string) {
   const { toast } = useToast();
   return useMutation({
-    mutationFn: (userId?: string) =>
-      papi<any>(`/organizations/${orgId}/enter`, { body: userId ? { userId } : {} }),
-    onSuccess: (d) => {
+    mutationFn: (a?: { userId?: string; hostelId?: string }) =>
+      papi<any>(`/organizations/${orgId}/enter`, { body: a?.userId ? { userId: a.userId } : {} }),
+    onSuccess: (d, a) => {
+      const hostelId = a?.hostelId;
       sessionStore.set({ accessToken: d.accessToken, refreshToken: d.refreshToken });
       supportSession.set({ organization: d.organization.name, expiresAt: d.expiresAt });
-      window.location.assign('/');
+      window.location.assign(hostelId ? `/hostel-dashboard/${hostelId}` : '/');
     },
     onError: (e) => toast('error', errMsg(e)),
   });
@@ -77,9 +78,13 @@ function Users({ id, name, onClose }: { id: string; name: string; onClose: () =>
                     <button
                       className="btn-primary btn-sm"
                       disabled={go.isPending || u.user_status !== 'active'}
-                      onClick={() => go.mutate(u.user_id)}
+                      onClick={() => go.mutate({ userId: u.user_id })}
                     >
-                      {go.isPending && go.variables === u.user_id ? <Spinner /> : 'Login as'}
+                      {go.isPending && go.variables?.userId === u.user_id ? (
+                        <Spinner />
+                      ) : (
+                        'Login as'
+                      )}
                     </button>
                   </td>
                 </tr>
@@ -114,7 +119,7 @@ export function EnterOrganization({
         onClick={() => go.mutate(undefined)}
         title={`Sign in to ${name} immediately`}
       >
-        {go.isPending && !go.variables ? <Spinner /> : children}
+        {go.isPending && !go.variables?.userId ? <Spinner /> : children}
       </button>
       <button className="btn-light btn-sm" onClick={() => setUsers(true)}>
         Users

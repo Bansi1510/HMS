@@ -154,4 +154,4 @@ async function getPermissions(tenant, ctx) {
 }
 const clearCache = () => cache.clear();
 
-module.exports = { getPermissions, PermissionSet, clearCache, loadFromDb };
+module.exports = { getPermissions, PermissionSet, clearCache, loadFromDb, allRights };

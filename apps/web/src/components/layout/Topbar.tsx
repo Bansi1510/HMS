@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { supportSession } from '../../lib/support';
+import { sessionStore } from '../../lib/api';
 import { useNavigate } from 'react-router-dom';
 import { Icon } from '../ui/Icon';
 import { useAuth } from '../../lib/auth';
@@ -79,6 +81,16 @@ function OrgSwitcher() {
   const [open, setOpen] = useState(false);
   const ref = useOutside(() => setOpen(false));
   const cur = organizations.find((o) => o.organizationId === activeOrganizationId);
+  // A System Admin inside a hostel stays the System Admin: no switching to other organizations from here.
+  if (supportSession.get())
+    return (
+      <div className="flex items-center gap-2 px-2 py-1.5">
+        <Icon name="building" size={16} />
+        <span className="hidden max-w-[12rem] truncate font-medium sm:block">
+          {cur?.name || 'Organization'}
+        </span>
+      </div>
+    );
   return (
     <div className="relative" ref={ref}>
       <button
@@ -151,6 +163,12 @@ export function Topbar({
   const nav = useNavigate();
   const [open, setOpen] = useState(false);
   const ref = useOutside(() => setOpen(false));
+  const support = supportSession.get();
+  const exitToPlatform = () => {
+    sessionStore.set(null);
+    supportSession.set(null);
+    window.location.assign('/platform');
+  };
   return (
     <header
       className="fixed inset-x-0 top-0 z-[999] flex h-header items-center gap-2 border-b border-line px-3 shadow-card lg:left-[var(--sidebar-w)]"
@@ -193,9 +211,24 @@ export function Topbar({
             aria-label="Account menu"
             onClick={() => setOpen(!open)}
           >
-            <Icon name="users" size={16} />
+            <Icon name={support ? "shield" : "users"} size={16} />
           </button>
-          {open && (
+          {open && support && (
+            <div className="absolute right-0 top-11 z-50 w-56 rounded bg-card py-1 text-ink shadow-pop">
+              <div className="border-b border-line px-3 py-2">
+                <p className="font-semibold text-heading">System Admin</p>
+                <p className="text-xs text-muted">Signed in as the platform administrator</p>
+              </div>
+              <button
+                className="flex w-full items-center gap-2 px-3 py-2 text-danger hover:bg-page"
+                onClick={exitToPlatform}
+              >
+                <Icon name="logout" size={15} />
+                Exit to platform
+              </button>
+            </div>
+          )}
+          {open && !support && (
             <div className="absolute right-0 top-11 z-50 w-48 rounded bg-card py-1 text-ink shadow-pop">
               <button
                 className="flex w-full items-center gap-2 px-3 py-2 hover:bg-page"
