@@ -15,6 +15,7 @@ const { withUser } = require('../../db/tenant');
 const { sendSms } = require('../../helpers/sms');
 const { signAccess } = require('../../helpers/tokenService');
 const { AppError, unauthorized, notFound, forbidden } = require('../../../utils/lib/errors');
+const pwd = require('../../../utils/lib/password');
 
 const OTP_TTL_MS = 5 * 60 * 1000;
 const RESEND_COOLDOWN_MS = 60 * 1000;
@@ -27,6 +28,31 @@ const otpHash = (mobile, purpose, otp) =>
   crypto.createHmac('sha256', config.otpSecret).update(`${mobile}:${purpose}:${otp}`).digest('hex');
 const safeEq = (a, b) =>
   a.length === b.length && crypto.timingSafeEqual(Buffer.from(a), Buffer.from(b));
+// ---- username + password (generated after the first OTP login) ----
+const MAX_FAILED = 5;
+const LOCK_MS = 15 * 60 * 1000;
+const pickFrom = (set) => set[crypto.randomInt(set.length)];
+/** 12 characters, always with an upper-case letter, a lower-case letter and a digit (no look-alike characters). */
+function systemPassword() {
+  const U = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
+  const L = 'abcdefghjkmnpqrstuvwxyz';
+  const N = '23456789';
+  const chars = [pickFrom(U), pickFrom(L), pickFrom(N)];
+  while (chars.length < 12) chars.push(pickFrom(U + L + N));
+  for (let i = chars.length - 1; i > 0; i--) {
+    const j = crypto.randomInt(i + 1);
+    [chars[i], chars[j]] = [chars[j], chars[i]];
+  }
+  return chars.join('');
+}
+async function uniqueUsername(name) {
+  const base = String(name || 'user').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 12) || 'user';
+  for (let i = 0; i < 20; i++) {
+    const cand = `${base}${crypto.randomInt(1000, 10000)}`;
+    if (!(await User.count({ where: { username: cand }, paranoid: false }))) return cand;
+  }
+  return `user${crypto.randomBytes(5).toString('hex')}`;
+}
 const mask = (m) => m.slice(0, -4).replace(/\d/g, '*') + m.slice(-4);
 
 async function logLogin({ userId, mobile, event, success, reason, ip, ua }) {
@@ -189,6 +215,25 @@ async function verifyOtp({ mobile, otp, device = {}, ip, ua, purpose = 'login' }
   const u = user.u;
   if (u.status !== 'active') await fail('blocked', 403, 'USER_BLOCKED', 'Account is blocked');
 
+  // First OTP login (or an unfinished one): generate the username and a one-time system password, shown once.
+  let credentials = null;
+  if (!u.username || u.mustChangePassword) {
+    const temporaryPassword = systemPassword();
+    await u.update({
+      username: u.username || (await uniqueUsername(u.name)),
+      passwordHash: pwd.hash(temporaryPassword),
+      passwordSetAt: new Date(),
+      mustChangePassword: true,
+      failedLogins: 0,
+      lockedUntil: null,
+    });
+    credentials = { username: u.username, temporaryPassword };
+  }
+  const out = await startUserSession(u, { device, ip, ua, event: 'login' });
+  return { ...out, mustChangePassword: u.mustChangePassword, credentials };
+}
+
+async function startUserSession(u, { device = {}, ip, ua, event }) {
   const memberships = await listMemberships(u.id);
   const active = memberships.length === 1 ? memberships[0].organizationId : null;
   const s = await issueSession({ user: u, organizationId: active, device, ip, ua });
@@ -206,7 +251,7 @@ async function verifyOtp({ mobile, otp, device = {}, ip, ua, purpose = 'login' }
     userAgent: (ua || '').slice(0, 300),
   });
   await u.update({ lastLoginAt: new Date() });
-  await logLogin({ userId: u.id, mobile, event: 'login', success: true, ip, ua });
+  await logLogin({ userId: u.id, mobile: u.mobile, event, success: true, ip, ua });
   return {
     accessToken: signAccess({
       userId: u.id,
@@ -215,10 +260,52 @@ async function verifyOtp({ mobile, otp, device = {}, ip, ua, purpose = 'login' }
       authzVersion: u.authzVersion,
     }),
     refreshToken: s.refreshToken,
-    user: { id: u.id, mobile: u.mobile, name: u.name },
+    user: { id: u.id, mobile: u.mobile, name: u.name, username: u.username },
     activeOrganizationId: active,
     organizations: memberships,
   };
+}
+
+/** Username + password (only after the user replaced the system password). 5 failures lock the account for 15 minutes. */
+async function passwordLogin({ username, password, device = {}, ip, ua }) {
+  const uname = String(username).trim().toLowerCase();
+  const u = await User.findOne({ where: { username: uname } });
+  const locked = u?.lockedUntil && new Date(u.lockedUntil) > new Date();
+  const ok = pwd.verify(password, u?.passwordHash); // always does the hashing work
+  if (!u || u.status !== 'active' || !u.passwordHash || locked || !ok) {
+    if (u && !locked) {
+      const n = (u.failedLogins || 0) + 1;
+      await u.update({ failedLogins: n, lockedUntil: n >= MAX_FAILED ? new Date(Date.now() + LOCK_MS) : u.lockedUntil });
+    }
+    await logLogin({ userId: u?.id, mobile: u?.mobile || '', event: 'password_login', success: false, reason: !u ? 'unknown_user' : locked ? 'locked' : 'bad_password', ip, ua });
+    throw new AppError(401, 'INVALID_CREDENTIALS', 'Invalid username or password');
+  }
+  if (u.failedLogins || u.lockedUntil) await u.update({ failedLogins: 0, lockedUntil: null });
+  if (u.mustChangePassword)
+    throw new AppError(403, 'PASSWORD_CHANGE_REQUIRED', 'Sign in with your mobile number and OTP first, then set your own password.');
+  return { ...(await startUserSession(u, { device, ip, ua, event: 'password_login' })), mustChangePassword: false };
+}
+
+/** Replace the system password (or an old own password). Other sessions are signed out. */
+async function changePassword({ userId, sessionId, currentPassword, newPassword, ip, ua }) {
+  const u = await User.findByPk(userId);
+  if (!u) throw unauthorized();
+  const locked = u.lockedUntil && new Date(u.lockedUntil) > new Date();
+  if (locked || !pwd.verify(currentPassword, u.passwordHash)) {
+    if (!locked) {
+      const n = (u.failedLogins || 0) + 1;
+      await u.update({ failedLogins: n, lockedUntil: n >= MAX_FAILED ? new Date(Date.now() + LOCK_MS) : u.lockedUntil });
+    }
+    await logLogin({ userId, mobile: u.mobile, event: 'password_change', success: false, reason: locked ? 'locked' : 'bad_current', ip, ua });
+    throw new AppError(401, 'INVALID_CREDENTIALS', 'Current password is incorrect');
+  }
+  if (!pwd.strong(newPassword))
+    throw new AppError(400, 'WEAK_PASSWORD', 'Use at least 12 characters with an upper-case letter, a lower-case letter and a digit');
+  if (newPassword === currentPassword) throw new AppError(400, 'WEAK_PASSWORD', 'The new password must be different from the current one');
+  await u.update({ passwordHash: pwd.hash(newPassword), passwordSetAt: new Date(), mustChangePassword: false, failedLogins: 0, lockedUntil: null });
+  await UserSession.update({ revokedAt: new Date(), revokedReason: 'password_changed' }, { where: { userId, revokedAt: null, id: { [Op.ne]: sessionId } } });
+  await logLogin({ userId, mobile: u.mobile, event: 'password_change', success: true, ip, ua });
+  return { changed: true, username: u.username };
 }
 
 /** Refresh-token rotation with reuse detection: a replayed old token revokes the session. */
@@ -359,10 +446,18 @@ async function assertSessionActive(sessionId, userId) {
     where: { id: sessionId, userId, revokedAt: null, refreshExpiresAt: { [Op.gt]: new Date() } },
     attributes: ['impersonatedBy'],
     include: [
-      { model: User, as: 'user', required: true, attributes: [], where: { status: 'active' } },
+      {
+        model: User,
+        as: 'user',
+        required: true,
+        attributes: ['mustChangePassword'],
+        where: { status: 'active' },
+      },
     ],
   });
-  return r ? { impersonatedBy: r.impersonatedBy || null } : null;
+  return r
+    ? { impersonatedBy: r.impersonatedBy || null, mustChangePassword: !!r.user.mustChangePassword }
+    : null;
 }
 module.exports = {
   consumeOtp,
@@ -372,6 +467,8 @@ module.exports = {
   mask,
   requestOtp,
   verifyOtp,
+  passwordLogin,
+  changePassword,
   refresh,
   switchOrganization,
   revokeSession,

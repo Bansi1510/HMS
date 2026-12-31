@@ -107,6 +107,7 @@ function Routing() {
         <Route element={<AppLayout />}>
           <Route index element={<Dashboard />} />
           <Route path="dashboard" element={<Navigate to="/" replace />} />
+          <Route path="login" element={<Navigate to="/" replace />} />
           <Route path="organizations/new" element={<NewOrganization />} />
           <Route path="account" element={<Account />} />
           <Route

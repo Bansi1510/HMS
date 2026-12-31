@@ -21,6 +21,7 @@ module.exports = async function authenticate(req, _res, next) {
       sessionId: p.sid,
       authzVersion: p.av,
       impersonatedBy: live.impersonatedBy,
+      mustChangePassword: live.mustChangePassword,
     };
     next();
   } catch (e) {

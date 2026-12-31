@@ -46,6 +46,8 @@ module.exports = async function tenantContext(req, _res, next) {
   try {
     const a = req.auth;
     if (!a) throw unauthorized();
+    if (a.mustChangePassword && !a.impersonatedBy)
+      throw new AppError(403, 'PASSWORD_CHANGE_REQUIRED', 'Set your own password to continue');
     if (!a.organizationId) throw forbidden('No active organization selected');
     const info = await withUser(a.userId, async (ctx) => {
       const m = await OrganizationMember.findOne({

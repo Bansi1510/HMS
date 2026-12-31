@@ -5,6 +5,7 @@ module.exports = (sequelize) =>
     'PlatformAdmin',
     {
       id: { type: T.UUID, primaryKey: true, defaultValue: T.UUIDV4 },
+      username: T.STRING(40),
       mobile: T.STRING(20),
       name: T.STRING(150),
       email: T.STRING(255),

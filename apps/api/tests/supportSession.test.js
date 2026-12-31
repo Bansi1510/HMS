@@ -43,12 +43,12 @@ afterAll(async () => {
   await sequelize.close();
 }, 90000);
 
-test('only a super admin, with a reason, can enter an organization', async () => {
+test('only a super admin, can enter an organization', async () => {
   const enter = (tok, body) =>
     request(app).post(`/api/v1/platform/organizations/${A.id}/enter`).set(P(tok)).send(body);
   expect((await enter(supTok, { reason: 'Helping with set-up' })).status).toBe(403);
-  expect((await enter(saTok, {})).status).toBe(400);
-  expect((await enter(saTok, { reason: 'abc' })).status).toBe(400);
+  // the reason is optional: a direct "mock login" needs no prompt
+  expect((await enter(saTok, {})).status).toBe(200);
   expect(
     (
       await request(app)
@@ -88,7 +88,7 @@ test('a support session works inside the organization, is audited both sides, an
     [A.id],
   );
   const plat = await c.query(
-    "SELECT detail FROM platform_audit_logs WHERE admin_id=$1 AND action='organization.enter' AND organization_id=$2",
+    "SELECT detail FROM platform_audit_logs WHERE admin_id=$1 AND action='organization.enter' AND organization_id=$2 AND detail->>'reason' LIKE '%fix their rooms%'",
     [SA.id, A.id],
   );
   await c.end();

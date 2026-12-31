@@ -432,12 +432,13 @@ async function listHostels({ q: search, organizationId, type, status, page = 1, 
  * Super Admin opens an organization as its owner ("support session"). Time-boxed (2h, not refreshable), needs a reason,
  * is recorded in the platform audit log, and every change made inside is stamped with the admin in the tenant audit log.
  */
-async function enterOrganization({ adminId, ip, requestId }, orgId, reason) {
+async function enterOrganization({ adminId, ip, requestId }, orgId, reason, userId) {
   const o = await P.Organization.findByPk(orgId, { attributes: ['id', 'name', 'status'] });
   if (!o) throw notFound('Organization not found');
   if (o.status !== 'active') throw unprocessable('Only an active organization can be entered');
+  // Log in as the chosen member, or (default) as the organization's owner.
   const owner = await P.OrganizationMember.findOne({
-    where: { organizationId: orgId, memberType: 'owner', status: 'active' },
+    where: { organizationId: orgId, status: 'active', ...(userId ? { userId } : { memberType: 'owner' }) },
     order: [['created_at', 'ASC']],
     include: [
       {
@@ -448,7 +449,8 @@ async function enterOrganization({ adminId, ip, requestId }, orgId, reason) {
       },
     ],
   });
-  if (!owner) throw unprocessable('This organization has no active owner account');
+  if (!owner)
+    throw unprocessable(userId ? 'That user is not an active member of this organization' : 'This organization has no active owner account');
   const sid = crypto.randomUUID();
   const exp = new Date(Date.now() + SUPPORT_SESSION_MS);
   await P.UserSession.create({
@@ -468,7 +470,7 @@ async function enterOrganization({ adminId, ip, requestId }, orgId, reason) {
     targetType: 'organization',
     targetId: o.id,
     organizationId: o.id,
-    detail: { reason, sessionId: sid, expiresAt: exp },
+    detail: { reason: reason || 'System admin login', asUserId: owner.userId, sessionId: sid, expiresAt: exp },
     ip,
     requestId,
   });
@@ -485,8 +487,35 @@ async function enterOrganization({ adminId, ip, requestId }, orgId, reason) {
     refreshToken: 'support-session', // deliberately unusable: the session ends at expiry
   };
 }
+/** Everyone who can be logged in as inside an organization (System Admin "Login as"). */
+async function listMembers(orgId) {
+  const o = await P.Organization.findByPk(orgId, { attributes: ['id'] });
+  if (!o) throw notFound('Organization not found');
+  const ms = await P.OrganizationMember.findAll({
+    where: { organizationId: orgId, status: 'active' },
+    include: [{ model: P.User, required: true, attributes: ['id', 'name', 'mobile', 'username', 'status'] }],
+    order: [['created_at', 'ASC']],
+  });
+  const roles = await P.UserRole.findAll({
+    where: { organizationId: orgId, revokedAt: null },
+    include: [{ model: P.Role, as: 'role', attributes: ['name'] }],
+  });
+  const byMember = new Map();
+  for (const r of roles) byMember.set(r.membershipId, [...(byMember.get(r.membershipId) || []), r.role?.name].filter(Boolean));
+  return ms.map((m) => ({
+    user_id: m.userId,
+    name: m.User.name,
+    mobile: maskMobile(m.User.mobile),
+    username: m.User.username,
+    member_type: m.memberType,
+    user_status: m.User.status,
+    roles: [...new Set(byMember.get(m.id) || [])],
+  }));
+}
+
 module.exports = {
   enterOrganization,
+  listMembers,
   dashboard,
   listHostels,
   listOrganizations,

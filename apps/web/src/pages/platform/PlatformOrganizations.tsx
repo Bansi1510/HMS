@@ -171,10 +171,10 @@ export default function PlatformOrganizations() {
           </>
         }
       >
-        {detail.isLoading ? (
-          <Skeleton rows={4} />
-        ) : detail.isError ? (
+        {detail.isError ? (
           <ErrorState error={detail.error} />
+        ) : !detail.data ? (
+          <Skeleton rows={4} />
         ) : (
           <dl className="grid grid-cols-2 gap-3">
             <div>

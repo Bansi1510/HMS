@@ -25,13 +25,14 @@ function PlatformLogin({ onDone }: { onDone: () => void }) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const [hint, setHint] = useState('');
-  const [usePw, setUsePw] = useState(false);
+  const [usePw, setUsePw] = useState(true);
+  const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const signIn = async () => {
     setBusy(true);
     setErr('');
     try {
-      const d = await papi<any>('/auth/password', { body: { mobile, password }, auth: false });
+      const d = await papi<any>('/auth/password', { body: { username, password }, auth: false });
       platformSession.set({ accessToken: d.accessToken, refreshToken: d.refreshToken });
       onDone();
     } catch (e) {
@@ -82,13 +83,13 @@ function PlatformLogin({ onDone }: { onDone: () => void }) {
         >
           {usePw ? (
             <>
-              <Field label="Admin mobile number" required>
+              <Field label="Username" required>
                 <input
                   className="input"
                   autoFocus
-                  inputMode="tel"
-                  value={mobile}
-                  onChange={(e) => setMobile(e.target.value)}
+                  autoComplete="username"
+                  value={username}
+                  onChange={(e) => setUsername(e.target.value)}
                 />
               </Field>
               <Field label="Password" required>
@@ -139,7 +140,7 @@ function PlatformLogin({ onDone }: { onDone: () => void }) {
             disabled={
               busy ||
               (usePw
-                ? mobile.trim().length < 10 || !password
+                ? username.trim().length < 3 || !password
                 : step === 'm'
                   ? mobile.trim().length < 10
                   : otp.length !== 6)
@@ -164,7 +165,7 @@ function PlatformLogin({ onDone }: { onDone: () => void }) {
               setStep('m');
             }}
           >
-            {usePw ? 'Use OTP instead' : 'Use password instead'}
+            {usePw ? 'Use mobile OTP instead' : 'Use username & password'}
           </button>
         </form>
       </div>
@@ -280,7 +281,7 @@ export default function PlatformApp() {
   return (
     <Ctx.Provider value={{ admin, logout }}>
       <Routes>
-        <Route element={<Shell />}>
+        <Route path="/platform" element={<Shell />}>
           <Route index element={<Dashboard />} />
           <Route path="organizations" element={<Organizations />} />
           <Route path="hostels" element={<Hostels />} />

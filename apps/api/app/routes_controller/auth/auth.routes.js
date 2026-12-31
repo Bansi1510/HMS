@@ -6,6 +6,7 @@ const authenticate = require('../../middlewares/authenticate');
 const s = require('./auth.schemas');
 const svc = require('./auth.service');
 const config = require('../../../config');
+const { forbidden } = require('../../../utils/lib/errors');
 
 const meta = (req) => ({ ip: req.ip, ua: req.headers['user-agent'] });
 const ok = (res, data, status = 200) => res.status(status).json({ success: true, data });
@@ -30,12 +31,25 @@ router.post(
   asyncHandler(async (req, res) => ok(res, await svc.verifyOtp({ ...req.body, ...meta(req) }))),
 );
 router.post(
+  '/password/login',
+  validate(s.passwordLogin),
+  asyncHandler(async (req, res) => ok(res, await svc.passwordLogin({ ...req.body, ...meta(req) }))),
+);
+router.post(
   '/refresh',
   validate(s.refresh),
   asyncHandler(async (req, res) => ok(res, await svc.refresh({ ...req.body, ...meta(req) }))),
 );
 
 router.use(authenticate);
+router.post(
+  '/password/change',
+  validate(s.changePassword),
+  asyncHandler(async (req, res) => {
+    if (req.auth.impersonatedBy) throw forbidden('A support session cannot change the user’s password');
+    ok(res, await svc.changePassword({ userId: req.auth.userId, sessionId: req.auth.sessionId, ...req.body, ...meta(req) }));
+  }),
+);
 router.post(
   '/switch-organization',
   validate(s.switchOrg),

@@ -1,29 +1,19 @@
 import { ReactNode, useState } from 'react';
-import { useMutation } from '@tanstack/react-query';
+import { useMutation, useQuery } from '@tanstack/react-query';
 import { papi } from '../../lib/platformApi';
 import { sessionStore } from '../../lib/api';
 import { supportSession } from '../../lib/support';
 import { usePlatform } from './PlatformApp';
 import { useToast } from '../../components/ui/Toast';
 import { Modal } from '../../components/ui/Modal';
-import { Field, Spinner, errMsg } from '../../components/ui/Common';
+import { Badge, Skeleton, Spinner, errMsg } from '../../components/ui/Common';
 
-/** "Open" button for Super Admins: asks for a reason, opens the organization as its owner in a time-boxed, audited support session. */
-export function EnterOrganization({
-  id,
-  name,
-  children = 'Open',
-}: {
-  id: string;
-  name: string;
-  children?: ReactNode;
-}) {
-  const { admin } = usePlatform();
+/** Opens the hostel (organization) in the main app as the chosen user. System Admin only; no permission checks apply inside. */
+function useLogin(orgId: string) {
   const { toast } = useToast();
-  const [open, setOpen] = useState(false);
-  const [reason, setReason] = useState('');
-  const go = useMutation({
-    mutationFn: () => papi<any>(`/organizations/${id}/enter`, { body: { reason } }),
+  return useMutation({
+    mutationFn: (userId?: string) =>
+      papi<any>(`/organizations/${orgId}/enter`, { body: userId ? { userId } : {} }),
     onSuccess: (d) => {
       sessionStore.set({ accessToken: d.accessToken, refreshToken: d.refreshToken });
       supportSession.set({ organization: d.organization.name, expiresAt: d.expiresAt });
@@ -31,47 +21,105 @@ export function EnterOrganization({
     },
     onError: (e) => toast('error', errMsg(e)),
   });
+}
+
+function Users({ id, name, onClose }: { id: string; name: string; onClose: () => void }) {
+  const q = useQuery({
+    queryKey: ['platform-members', id],
+    queryFn: () => papi<any[]>(`/organizations/${id}/members`),
+  });
+  const go = useLogin(id);
+  return (
+    <Modal
+      open
+      wide
+      onClose={onClose}
+      title={`Login as — ${name}`}
+      footer={
+        <button className="btn-light" onClick={onClose}>
+          Close
+        </button>
+      }
+    >
+      {q.isLoading ? (
+        <Skeleton rows={4} />
+      ) : (
+        <div className="max-h-[60vh] overflow-auto">
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="text-left text-xs uppercase text-muted">
+                <th className="p-2">Name</th>
+                <th className="p-2">Username</th>
+                <th className="p-2">Type</th>
+                <th className="p-2">Roles</th>
+                <th className="p-2" />
+              </tr>
+            </thead>
+            <tbody>
+              {(q.data ?? []).map((u) => (
+                <tr key={u.user_id} className="border-t border-line">
+                  <td className="p-2">
+                    <b>{u.name || '—'}</b>
+                    <div className="text-xs text-muted">{u.mobile}</div>
+                  </td>
+                  <td className="p-2 font-mono text-xs">{u.username || '—'}</td>
+                  <td className="p-2 capitalize">{u.member_type}</td>
+                  <td className="p-2">
+                    {u.roles.length
+                      ? u.roles.map((r: string) => (
+                          <Badge key={r} tone="info">
+                            {r}
+                          </Badge>
+                        ))
+                      : '—'}
+                  </td>
+                  <td className="p-2 text-right">
+                    <button
+                      className="btn-primary btn-sm"
+                      disabled={go.isPending || u.user_status !== 'active'}
+                      onClick={() => go.mutate(u.user_id)}
+                    >
+                      {go.isPending && go.variables === u.user_id ? <Spinner /> : 'Login as'}
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </Modal>
+  );
+}
+
+/** Mock login for System Admins: "Open" signs straight into the hostel (as its owner); "Users" picks any staff / user. */
+export function EnterOrganization({
+  id,
+  name,
+  children = 'Mock login',
+}: {
+  id: string;
+  name: string;
+  children?: ReactNode;
+}) {
+  const { admin } = usePlatform();
+  const [users, setUsers] = useState(false);
+  const go = useLogin(id);
   if (admin.role !== 'super_admin') return null;
   return (
     <>
-      <button className="btn-soft btn-sm" onClick={() => setOpen(true)}>
-        {children}
-      </button>
-      <Modal
-        open={open}
-        onClose={() => setOpen(false)}
-        title={`Open ${name}`}
-        footer={
-          <>
-            <button className="btn-light" onClick={() => setOpen(false)}>
-              Cancel
-            </button>
-            <button
-              className="btn-primary"
-              disabled={go.isPending || reason.trim().length < 5}
-              onClick={() => go.mutate()}
-            >
-              {go.isPending ? <Spinner /> : 'Open as owner'}
-            </button>
-          </>
-        }
+      <button
+        className="btn-primary btn-sm"
+        disabled={go.isPending}
+        onClick={() => go.mutate(undefined)}
+        title={`Sign in to ${name} immediately`}
       >
-        <p className="mb-3 text-sm text-muted">
-          You will see and work in this hostel exactly as its owner does. The session lasts 2 hours,
-          is recorded in the platform audit log with your reason, and every change you make is
-          stamped with your admin account.
-        </p>
-        <Field label="Reason" required>
-          <input
-            className="input"
-            autoFocus
-            value={reason}
-            maxLength={300}
-            onChange={(e) => setReason(e.target.value)}
-            placeholder="e.g. Customer asked us to fix room setup"
-          />
-        </Field>
-      </Modal>
+        {go.isPending && !go.variables ? <Spinner /> : children}
+      </button>
+      <button className="btn-light btn-sm" onClick={() => setUsers(true)}>
+        Users
+      </button>
+      {users && <Users id={id} name={name} onClose={() => setUsers(false)} />}
     </>
   );
 }

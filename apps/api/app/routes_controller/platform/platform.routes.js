@@ -40,7 +40,12 @@ router.post(
 router.post(
   '/auth/password',
   limiter,
-  validate(z.object({ mobile, password: z.string().min(1).max(128) }).strict()),
+  validate(
+    z
+      .object({ username: z.string().trim().min(3).max(40).optional(), mobile: mobile.optional(), password: z.string().min(1).max(128) })
+      .strict()
+      .refine((b) => b.username || b.mobile, 'Enter your username'),
+  ),
   asyncHandler(async (req, res) => ok(res, await pa.passwordLogin({ ...req.body, ...meta(req) }))),
 );
 router.post(
@@ -105,7 +110,7 @@ router.post(
   '/organizations/:id/enter',
   validate(z.object({ id: uuid }), 'params'),
   pa.requireSuperAdmin,
-  validate(reason),
+  validate(z.object({ reason: z.string().trim().max(300).optional(), userId: uuid.optional() }).strict()),
   asyncHandler(async (req, res) =>
     ok(
       res,
@@ -113,9 +118,16 @@ router.post(
         { adminId: req.platform.adminId, ip: req.ip, requestId: req.id },
         req.params.id,
         req.body.reason,
+        req.body.userId,
       ),
     ),
   ),
+);
+router.get(
+  '/organizations/:id/members',
+  validate(z.object({ id: uuid }), 'params'),
+  pa.requireSuperAdmin,
+  asyncHandler(async (req, res) => ok(res, await svc.listMembers(req.params.id))),
 );
 router.post(
   '/organizations/:id/suspend',

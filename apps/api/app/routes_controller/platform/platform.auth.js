@@ -79,9 +79,9 @@ async function startSession(admin, { ip, ua }) {
 }
 
 /** Mobile + password. Same error for unknown number / wrong password / locked; 5 failures lock the account for 15 minutes. */
-async function passwordLogin({ mobile, password, ip, ua }) {
+async function passwordLogin({ username, mobile, password, ip, ua }) {
   const a = await P.PlatformAdmin.findOne({
-    where: { mobile },
+    where: username ? { username: String(username).trim().toLowerCase() } : { mobile },
     attributes: ['id', 'name', 'role', 'status', 'passwordHash', 'failedLogins', 'lockedUntil'],
   });
   const locked = a?.lockedUntil && new Date(a.lockedUntil) > new Date();
@@ -105,14 +105,14 @@ async function passwordLogin({ mobile, password, ip, ua }) {
       });
     }
     await auth.logLogin({
-      mobile,
+      mobile: mobile || username,
       event: 'platform_password',
       success: false,
       reason: !a ? 'not_admin' : locked ? 'locked' : 'bad_password',
       ip,
       ua,
     });
-    throw new AppError(401, 'INVALID_CREDENTIALS', 'Invalid mobile number or password');
+    throw new AppError(401, 'INVALID_CREDENTIALS', 'Invalid username or password');
   }
   await P.PlatformAdmin.update({ failedLogins: 0, lockedUntil: null }, { where: { id: a.id } });
   return startSession(a, { ip, ua });

@@ -18,6 +18,8 @@ module.exports = {
   mobile,
   requestOtp: z.object({ mobile }),
   verifyOtp: z.object({ mobile, otp: z.string().regex(/^\d{6}$/, 'OTP must be 6 digits'), device }),
+  passwordLogin: z.object({ username: z.string().trim().min(3).max(40), password: z.string().min(1).max(128), device }),
+  changePassword: z.object({ currentPassword: z.string().min(1).max(128), newPassword: z.string().min(1).max(128) }).strict(),
   refresh: z.object({ refreshToken: z.string().min(20).max(300) }),
   switchOrg: z.object({ organizationId: z.string().uuid() }),
   logout: z.object({}).optional(),
