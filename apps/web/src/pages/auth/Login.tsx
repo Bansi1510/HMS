@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { api, sessionStore } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
+import { papi, platformSession } from '../../lib/platformApi';
 import { Field, Spinner, errMsg } from '../../components/ui/Common';
 import { Icon } from '../../components/ui/Icon';
 
@@ -65,6 +66,15 @@ export default function Login() {
     });
   const passwordLogin = () =>
     run(async () => {
+      // System Admin credentials typed here continue into the platform console.
+      try {
+        const p = await papi<any>('/auth/password', { body: { username, password }, auth: false });
+        platformSession.set({ accessToken: p.accessToken, refreshToken: p.refreshToken });
+        window.location.assign('/platform');
+        return;
+      } catch {
+        /* not a system admin: normal hostel login below */
+      }
       const d = await api<any>('/auth/password/login', {
         body: { username, password, device: DEVICE() },
         auth: false,
