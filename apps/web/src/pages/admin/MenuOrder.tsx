@@ -1,9 +1,12 @@
 import { useEffect, useState } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { api } from '../../lib/api';
+import { useAppDispatch, useAppSelector } from '../../store/hooks';
+import { fetchMenuOrder, saveMenuOrder } from '../../slices/menuOrder/thunk';
+import { selectMenuOrder } from '../../slices/menuOrder/reducer';
+import { firstLoad, useAction } from '../../slices/auth/ui';
+import { failureError } from '../../service/failure';
 import { useAuth } from '../../lib/auth';
 import { useToast } from '../../components/ui/Toast';
-import { Badge, ErrorState, PageHeader, Skeleton, errMsg } from '../../components/ui/Common';
+import { Badge, ErrorState, PageHeader, Skeleton } from '../../components/ui/Common';
 import { Icon, iconNames } from '../../components/ui/Icon';
 
 interface MNode {
@@ -23,15 +26,15 @@ interface MGroup extends MNode {
 export default function MenuOrder() {
   const { can, reloadMe } = useAuth();
   const { toast } = useToast();
-  const qc = useQueryClient();
-  const q = useQuery({
-    queryKey: ['menu-order'],
-    queryFn: () => api<MGroup[]>('/rbac/menu-order'),
-  });
+  const dispatch = useAppDispatch();
+  const q = useAppSelector(selectMenuOrder);
+  useEffect(() => {
+    void dispatch(fetchMenuOrder());
+  }, [dispatch]);
   const [tree, setTree] = useState<MGroup[]>([]);
   const [dirty, setDirty] = useState(false);
   useEffect(() => {
-    if (q.data) {
+    if (q.data.length) {
       setTree(JSON.parse(JSON.stringify(q.data)));
       setDirty(false);
     }
@@ -56,8 +59,9 @@ export default function MenuOrder() {
     [c[i], c[j]] = [c[j], c[i]];
     return c;
   };
-  const save = useMutation({
-    mutationFn: () => {
+  const save = useAction();
+  const doSave = () => {
+    {
       const items: any[] = [];
       tree.forEach((g, gi) => {
         items.push({
@@ -79,15 +83,13 @@ export default function MenuOrder() {
           }),
         );
       });
-      return api('/rbac/menu-order', { method: 'PUT', body: { items } });
-    },
-    onSuccess: () => {
-      toast('success', 'Menu updated');
-      void qc.invalidateQueries({ queryKey: ['menu-order'] });
-      void reloadMe();
-    },
-    onError: (e) => toast('error', errMsg(e)),
-  });
+      save.run(saveMenuOrder(items), () => {
+        toast('success', 'Menu updated');
+        void dispatch(fetchMenuOrder());
+        void reloadMe();
+      });
+    }
+  };
   return (
     <>
       <PageHeader
@@ -95,21 +97,17 @@ export default function MenuOrder() {
         trail={['Administration']}
         actions={
           edit && (
-            <button
-              className="btn-primary"
-              disabled={!dirty || save.isPending}
-              onClick={() => save.mutate()}
-            >
-              {save.isPending ? 'Saving…' : 'Save menu'}
+            <button className="btn-primary" disabled={!dirty || save.pending} onClick={doSave}>
+              {save.pending ? 'Saving…' : 'Save menu'}
             </button>
           )
         }
       />
       <div className="card">
-        {q.isLoading ? (
+        {firstLoad(q, q.data.length > 0) ? (
           <Skeleton rows={8} />
-        ) : q.isError ? (
-          <ErrorState error={q.error} />
+        ) : q.status === 'error' ? (
+          <ErrorState error={failureError(q.error)} />
         ) : (
           tree.map((g, gi) => (
             <div key={g.id} className="border-b border-line last:border-0">

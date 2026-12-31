@@ -1,7 +1,11 @@
-import { createContext, lazy, Suspense, useCallback, useContext, useEffect, useState } from 'react';
+import { createContext, lazy, Suspense, useCallback, useContext, useEffect } from 'react';
 import { NavLink, Navigate, Outlet, Route, Routes } from 'react-router-dom';
-import { papi, platformSession, setPlatformLogoutHandler } from '../../lib/platformApi';
-import { Field, Skeleton, Spinner, errMsg } from '../../components/ui/Common';
+import { useAppDispatch, useAppSelector } from '../../store/hooks';
+import { RESET_STORE } from '../../store';
+import { fetchPlatformMe, platformLogout } from '../../slices/platformAuth/thunk';
+import { clearPlatformAdmin, selectPlatformMe } from '../../slices/platformAuth/reducer';
+import { platformAuthService } from '../../service/platformAuth.service';
+import { Skeleton, Spinner } from '../../components/ui/Common';
 import { Icon } from '../../components/ui/Icon';
 import { useTheme } from '../../lib/theme';
 
@@ -83,32 +87,22 @@ function Shell() {
   );
 }
 export default function PlatformApp() {
-  const [admin, setAdmin] = useState<Admin | null>(null);
-  const [loading, setLoading] = useState(true);
-  const load = useCallback(async () => {
-    if (!platformSession.get()) {
-      setAdmin(null);
-      return setLoading(false);
-    }
-    try {
-      setAdmin(await papi<Admin>('/me'));
-    } catch {
-      setAdmin(null);
-    }
-    setLoading(false);
-  }, []);
+  const dispatch = useAppDispatch();
+  const me = useAppSelector(selectPlatformMe);
+  const admin: Admin | null = me.data;
+  const loading = me.status === 'idle' || me.status === 'loading';
+  const load = useCallback(() => {
+    if (!platformAuthService.hasSession()) dispatch(clearPlatformAdmin());
+    else void dispatch(fetchPlatformMe());
+  }, [dispatch]);
   useEffect(() => {
-    setPlatformLogoutHandler(() => setAdmin(null));
-    void load();
-  }, [load]);
+    platformAuthService.onSessionExpired(() => dispatch(clearPlatformAdmin()));
+    load();
+  }, [dispatch, load]);
   const logout = async () => {
-    try {
-      await papi('/auth/logout', { method: 'POST', body: {} });
-    } catch {
-      /* already gone */
-    }
-    platformSession.set(null);
-    setAdmin(null);
+    await dispatch(platformLogout());
+    dispatch({ type: RESET_STORE });
+    dispatch(clearPlatformAdmin());
   };
   if (loading)
     return (

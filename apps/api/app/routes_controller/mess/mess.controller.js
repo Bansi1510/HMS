@@ -1,0 +1,19 @@
+const { handle } = require('../../helpers/handle');
+const plans = require('./plans.service');
+const menu = require('./menu.service');
+const subs = require('./subscriptions.service');
+const att = require('./messAttendance.service');
+module.exports = {
+  listPlans: handle((req, ctx) => plans.list(ctx, req.permissions, req.query)),
+  createPlan: handle((req, ctx) => plans.create(ctx, req.permissions, req.body), 201),
+  updatePlan: handle((req, ctx) => plans.update(ctx, req.permissions, req.params.id, req.body)),
+  deletePlan: handle((req, ctx) => plans.remove(ctx, req.permissions, req.params.id)),
+  getMenu: handle((req, ctx) => menu.get(ctx, req.permissions, req.query)),
+  saveMenu: handle((req, ctx) => menu.save(ctx, req.permissions, req.body)),
+  listSubs: handle((req, ctx) => subs.list(ctx, req.permissions, req.query)),
+  createSub: handle((req, ctx) => subs.create(ctx, req.permissions, req.body), 201),
+  updateSub: handle((req, ctx) => subs.update(ctx, req.permissions, req.params.id, req.body)),
+  roster: handle((req, ctx) => att.roster(ctx, req.permissions, req.query)),
+  mark: handle((req, ctx) => att.mark(ctx, req.permissions, req.body)),
+  summary: handle((req, ctx) => att.summary(ctx, req.permissions, req.query)),
+};

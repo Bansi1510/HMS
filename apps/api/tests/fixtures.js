@@ -158,6 +158,11 @@ async function cleanup() {
     for (const t of guarded) await c.query(`ALTER TABLE ${t} DISABLE TRIGGER USER`);
     await c.query("DELETE FROM webhook_events WHERE event_id LIKE 'test-%'");
     for (const t of [
+      'visitors',
+      'mess_attendance',
+      'mess_subscriptions',
+      'mess_menus',
+      'mess_plans',
       'attendance_records',
       'leave_requests',
       'fee_payment_allocations',

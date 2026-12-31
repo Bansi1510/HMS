@@ -1,7 +1,12 @@
-import { useQuery } from '@tanstack/react-query';
+import { useEffect } from 'react';
 import { Grid } from '../../components/ui/Grid';
 import { Link } from 'react-router-dom';
-import { papi } from '../../lib/platformApi';
+import { useAppDispatch, useAppSelector } from '../../store/hooks';
+import { fetchPlatformDashboard } from '../../slices/platformDashboard/thunk';
+import { selectPlatformDashboard } from '../../slices/platformDashboard/reducer';
+import { fetchPlatformTopHostels } from '../../slices/platformHostel/thunk';
+import { selectPlatformTopHostels } from '../../slices/platformHostel/reducer';
+import { asQuery } from '../../service/platformQuery';
 import { Badge, ErrorState, PageHeader, Skeleton } from '../../components/ui/Common';
 import { Icon } from '../../components/ui/Icon';
 import { EnterOrganization } from './EnterOrganization';
@@ -20,7 +25,10 @@ const daysLeft = (d: string) =>
 const PLAN = [COLORS.primary, COLORS.success, COLORS.info, COLORS.warning, COLORS.danger];
 
 function RegisteredHostels() {
-  const q = useQuery({ queryKey: ['p-hostels-top'], queryFn: () => papi<any>('/hostels?limit=8') });
+  const dispatch = useAppDispatch();
+  const load = () => void dispatch(fetchPlatformTopHostels({ limit: 8 }));
+  useEffect(load, [dispatch]);
+  const q = asQuery(useAppSelector(selectPlatformTopHostels), load);
   return (
     <Card
       title="Registered hostels"
@@ -67,11 +75,14 @@ function RegisteredHostels() {
 }
 
 export default function PlatformDashboard() {
-  const q = useQuery({
-    queryKey: ['p-dash'],
-    queryFn: () => papi<any>('/dashboard'),
-    refetchInterval: 60_000,
-  });
+  const dispatch = useAppDispatch();
+  const load = () => void dispatch(fetchPlatformDashboard());
+  useEffect(() => {
+    load();
+    const t = setInterval(load, 60_000);
+    return () => clearInterval(t);
+  }, [dispatch]);
+  const q = asQuery(useAppSelector(selectPlatformDashboard), load, true);
   if (q.isLoading) return <Skeleton rows={8} />;
   if (q.isError) return <ErrorState error={q.error} retry={() => void q.refetch()} />;
   const d = q.data;

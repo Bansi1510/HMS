@@ -1,7 +1,8 @@
-import { useState } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useCallback, useEffect, useState } from 'react';
 import { Grid } from '../../components/ui/Grid';
-import { api, qs } from '../../lib/api';
+import { useAppDispatch, useAppSelector } from '../../store/hooks';
+import { collectPayment, fetchPayments, refundPayment } from '../../slices/payment/thunk';
+import { selectPayments } from '../../slices/payment/reducer';
 import { useAuth } from '../../lib/auth';
 import { useToast } from '../../components/ui/Toast';
 import { Modal } from '../../components/ui/Modal';
@@ -35,24 +36,28 @@ export function CollectModal({
   const [amount, setAmount] = useState(invoice ? String(invoice.balance) : '');
   const [mode, setMode] = useState('cash');
   const [ref, setRef] = useState('');
-  const go = useMutation({
-    mutationFn: () =>
-      api<any>('/fees/payments', {
-        body: {
-          studentId: student.id,
-          amount: Number(amount),
-          mode,
-          ...(invoice ? { invoiceId: invoice.id } : {}),
-          ...(ref ? { reference: ref } : {}),
-        },
+  const dispatch = useAppDispatch();
+  const [busy, setBusy] = useState(false);
+  const go = () => {
+    setBusy(true);
+    dispatch(
+      collectPayment({
+        studentId: student.id,
+        amount: Number(amount),
+        mode,
+        ...(invoice ? { invoiceId: invoice.id } : {}),
+        ...(ref ? { reference: ref } : {}),
       }),
-    onSuccess: (r) => {
-      toast('success', `Received — receipt ${r.receipt_no}`);
-      onDone();
-      onClose();
-    },
-    onError: (e) => toast('error', errMsg(e)),
-  });
+    )
+      .unwrap()
+      .then((r: any) => {
+        toast('success', `Received — receipt ${r.receipt_no}`);
+        onDone();
+        onClose();
+      })
+      .catch((e) => toast('error', errMsg(e)))
+      .finally(() => setBusy(false));
+  };
   return (
     <Modal
       open
@@ -65,10 +70,10 @@ export function CollectModal({
           </button>
           <button
             className="btn-primary"
-            disabled={go.isPending || !student || !(Number(amount) > 0)}
-            onClick={() => go.mutate()}
+            disabled={busy || !student || !(Number(amount) > 0)}
+            onClick={go}
           >
-            {go.isPending ? <Spinner /> : 'Record payment'}
+            {busy ? <Spinner /> : 'Record payment'}
           </button>
         </>
       }
@@ -126,16 +131,20 @@ function Refund({ pay, onClose, onDone }: { pay: any; onClose: () => void; onDon
   const { toast } = useToast();
   const [amount, setAmount] = useState('');
   const [reason, setReason] = useState('');
-  const go = useMutation({
-    mutationFn: () =>
-      api<any>(`/fees/payments/${pay.id}/refund`, { body: { amount: Number(amount), reason } }),
-    onSuccess: (r) => {
-      toast('success', `Refunded — receipt ${r.receipt_no}`);
-      onDone();
-      onClose();
-    },
-    onError: (e) => toast('error', errMsg(e)),
-  });
+  const dispatch = useAppDispatch();
+  const [busy, setBusy] = useState(false);
+  const go = () => {
+    setBusy(true);
+    dispatch(refundPayment({ id: pay.id, body: { amount: Number(amount), reason } }))
+      .unwrap()
+      .then((r: any) => {
+        toast('success', `Refunded — receipt ${r.receipt_no}`);
+        onDone();
+        onClose();
+      })
+      .catch((e) => toast('error', errMsg(e)))
+      .finally(() => setBusy(false));
+  };
   return (
     <Modal
       open
@@ -148,10 +157,10 @@ function Refund({ pay, onClose, onDone }: { pay: any; onClose: () => void; onDon
           </button>
           <button
             className="btn-primary"
-            disabled={go.isPending || !(Number(amount) > 0) || reason.trim().length < 5}
-            onClick={() => go.mutate()}
+            disabled={busy || !(Number(amount) > 0) || reason.trim().length < 5}
+            onClick={go}
           >
-            {go.isPending ? <Spinner /> : 'Refund'}
+            {busy ? <Spinner /> : 'Refund'}
           </button>
         </>
       }
@@ -184,7 +193,7 @@ function Refund({ pay, onClose, onDone }: { pay: any; onClose: () => void; onDon
 
 export default function Payments() {
   const { can } = useAuth();
-  const qc = useQueryClient();
+  const dispatch = useAppDispatch();
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState('');
   const [kind, setKind] = useState('');
@@ -192,18 +201,13 @@ export default function Payments() {
   const [to, setTo] = useState('');
   const [collect, setCollect] = useState(false);
   const [refund, setRefund] = useState<any>(null);
-  const q = useQuery({
-    queryKey: ['fee-payments', page, search, kind, from, to],
-    queryFn: () =>
-      api<{ rows: any[]; meta: any }>(
-        `/fees/payments${qs({ page, limit: 10, q: search, kind, from, to })}`,
-      ),
-    placeholderData: (x) => x,
-  });
-  const refresh = () => {
-    void qc.invalidateQueries({ queryKey: ['fee-payments'] });
-    void qc.invalidateQueries({ queryKey: ['fee-invoices'] });
-  };
+  const list = useAppSelector(selectPayments);
+  const load = useCallback(
+    () => void dispatch(fetchPayments({ page, limit: 10, q: search, kind, from, to })),
+    [dispatch, page, search, kind, from, to],
+  );
+  useEffect(load, [load]);
+  const refresh = load;
   return (
     <>
       <PageHeader
@@ -263,17 +267,17 @@ export default function Payments() {
             }}
           />
         </div>
-        {q.isLoading ? (
+        {list.status === 'loading' && !list.data.rows.length ? (
           <Skeleton />
-        ) : q.isError ? (
-          <ErrorState error={q.error} retry={() => void q.refetch()} />
-        ) : !q.data?.rows.length ? (
+        ) : list.status === 'error' ? (
+          <ErrorState error={list.error} retry={load} />
+        ) : !list.data.rows.length ? (
           <Empty title="No payments found" />
         ) : (
           <>
             <Grid
               label="Fee payments"
-              rows={q.data.rows}
+              rows={list.data.rows}
               columns={[
                 { key: 'created_at', title: 'Date', render: (r: any) => day(r.created_at) },
                 {
@@ -332,9 +336,9 @@ export default function Payments() {
               ]}
             />
             <Pagination
-              page={q.data.meta.page}
-              limit={q.data.meta.limit}
-              total={q.data.meta.total}
+              page={list.data.meta!.page}
+              limit={list.data.meta!.limit}
+              total={list.data.meta!.total}
               onPage={setPage}
             />
           </>

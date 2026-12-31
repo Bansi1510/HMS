@@ -10,3 +10,5 @@
 - Never log/commit secrets, OTPs, tokens. `.env.example` has placeholders only.
 - A feature is done only when its tests pass. Update docs + CHANGELOG with each change.
 - Do not delete data, run destructive DB ops, or use paid services without approval.
+- Web data access: Redux Toolkit only, one `slices/<feature>/{thunk,reducer}.ts` + `service/<feature>.service.ts` per feature (see apps/web/src/slices/README.md); components never call the API directly.
+- Database: one migration file per table; every permission group has its own idempotent seeder.

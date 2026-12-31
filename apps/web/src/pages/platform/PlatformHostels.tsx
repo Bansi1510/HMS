@@ -1,8 +1,9 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Grid } from '../../components/ui/Grid';
-import { useQuery } from '@tanstack/react-query';
-import { papi } from '../../lib/platformApi';
-import { qs } from '../../lib/api';
+import { useAppDispatch, useAppSelector } from '../../store/hooks';
+import { fetchPlatformHostels } from '../../slices/platformHostel/thunk';
+import { selectPlatformHostels } from '../../slices/platformHostel/reducer';
+import { asQuery } from '../../service/platformQuery';
 import { EnterOrganization } from './EnterOrganization';
 import {
   Badge,
@@ -20,11 +21,11 @@ export default function PlatformHostels() {
   const [search, setSearch] = useState('');
   const [type, setType] = useState('');
   const [status, setStatus] = useState('');
-  const q = useQuery({
-    queryKey: ['p-hostels', page, search, type, status],
-    queryFn: () => papi<any>(`/hostels${qs({ page, limit: 15, q: search, type, status })}`),
-    placeholderData: (p) => p,
-  });
+  const dispatch = useAppDispatch();
+  const load = () =>
+    void dispatch(fetchPlatformHostels({ page, limit: 15, q: search, type, status }));
+  useEffect(load, [dispatch, page, search, type, status]);
+  const q = asQuery(useAppSelector(selectPlatformHostels), load, true);
   const s = q.data?.summary;
   return (
     <>

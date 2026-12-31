@@ -1,0 +1,10 @@
+import { papi } from '../lib/platformApi';
+import { qs } from '../lib/api';
+
+export const platformOrganizationService = {
+  list: (p: Record<string, unknown>) => papi<any>(`/organizations${qs(p as any)}`),
+  get: (id: string) => papi<any>(`/organizations/${id}`),
+  members: (id: string) => papi<any[]>(`/organizations/${id}/members`),
+  change: (id: string, to: 'suspend' | 'activate', reason: string) =>
+    papi(`/organizations/${id}/${to}`, { body: { reason } }),
+};

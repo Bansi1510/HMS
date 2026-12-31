@@ -1,9 +1,10 @@
-import { useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useCallback, useEffect, useState } from 'react';
 import { Grid } from '../../components/ui/Grid';
-import { api, qs } from '../../lib/api';
+import { useAppDispatch, useAppSelector } from '../../store/hooks';
+import { fetchLedger } from '../../slices/ledger/thunk';
+import { selectLedger } from '../../slices/ledger/reducer';
 import { Badge, ErrorState, PageHeader, Skeleton } from '../../components/ui/Common';
-import { useOptions } from '../infrastructure/Resource';
+import { useOptions } from '../../hooks/useOptions';
 import { day, inr, tone } from './shared';
 
 const firstOfMonth = () => new Date().toISOString().slice(0, 8) + '01';
@@ -18,11 +19,13 @@ export default function Ledger() {
   const [to, setTo] = useState(new Date().toISOString().slice(0, 10));
   const [hostelId, setHostelId] = useState('');
   const hostels = useOptions('/hostels', (r) => r.name);
-  const q = useQuery({
-    queryKey: ['ledger', from, to, hostelId],
-    queryFn: () => api<any>(`/finance/ledger${qs({ from, to, hostelId })}`),
-    placeholderData: (x) => x,
-  });
+  const dispatch = useAppDispatch();
+  const q = useAppSelector(selectLedger);
+  const load = useCallback(
+    () => void dispatch(fetchLedger({ from, to, hostelId })),
+    [dispatch, from, to, hostelId],
+  );
+  useEffect(load, [load]);
   return (
     <>
       <PageHeader title="Money Ledger" trail={['Finance']} />
@@ -55,10 +58,10 @@ export default function Ledger() {
           ))}
         </select>
       </div>
-      {q.isLoading ? (
+      {q.status === 'error' ? (
+        <ErrorState error={q.error} retry={load} />
+      ) : !q.data ? (
         <Skeleton />
-      ) : q.isError ? (
-        <ErrorState error={q.error} retry={() => void q.refetch()} />
       ) : (
         <>
           <div className="mb-3 grid gap-3 sm:grid-cols-4">

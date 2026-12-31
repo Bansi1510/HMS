@@ -1,6 +1,5 @@
 import type { ReactNode } from 'react';
 import { Icon } from './Icon';
-import { ApiError } from '../../lib/api';
 
 /** Hostel-themed loader: a building that draws itself inside a turning ring. Size follows the font (1em) unless overridden. */
 export const Spinner = ({ className = '', size = 18 }: { className?: string; size?: number }) => (
@@ -51,11 +50,13 @@ export const ErrorState = ({ error, retry }: { error: unknown; retry?: () => voi
   <div className="flex flex-col items-center gap-2 p-10 text-center">
     <Icon name="alert" size={32} className="text-danger" />
     <div className="font-medium text-heading">
-      {error instanceof ApiError && error.status === 403
+      {(error as { status?: number } | null)?.status === 403
         ? 'You do not have access to this'
         : 'Something went wrong'}
     </div>
-    <div className="text-muted">{error instanceof Error ? error.message : 'Please try again'}</div>
+    <div className="text-muted">
+      {errMsg(error) === 'Something went wrong' ? 'Please try again' : errMsg(error)}
+    </div>
     {retry && (
       <button className="btn-light btn-sm" onClick={retry}>
         Retry
@@ -177,4 +178,9 @@ export const Field = ({
     )}
   </div>
 );
-export const errMsg = (e: unknown) => (e instanceof Error ? e.message : 'Something went wrong');
+export const errMsg = (e: unknown) =>
+  e instanceof Error
+    ? e.message
+    : typeof (e as { message?: unknown })?.message === 'string'
+      ? (e as { message: string }).message
+      : 'Something went wrong';

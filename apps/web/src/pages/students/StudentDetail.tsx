@@ -1,9 +1,29 @@
-import { useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Grid } from '../../components/ui/Grid';
 import { Link, useParams } from 'react-router-dom';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { api } from '../../lib/api';
-import { uploadSigned } from '../../lib/upload';
+import { useAppDispatch, useAppSelector } from '../../store/hooks';
+import { useAction } from '../../hooks/useAction';
+import {
+  addGuardian,
+  changeStudentStatus,
+  deleteDocument,
+  fetchAllDocuments,
+  fetchDocumentUrl,
+  fetchGuardians,
+  fetchStudent,
+  fetchStudentDocuments,
+  rejectDocument,
+  setPrimaryGuardian,
+  unlinkGuardian,
+  uploadStudentDocument,
+  verifyDocument,
+} from '../../slices/studentDetail/thunk';
+import {
+  selectAllDocs,
+  selectGuardians,
+  selectStudent,
+  selectStudentDocs,
+} from '../../slices/studentDetail/reducer';
 import { useAuth } from '../../lib/auth';
 import { useToast } from '../../components/ui/Toast';
 import { Modal, Confirm } from '../../components/ui/Modal';
@@ -39,26 +59,28 @@ export default function StudentDetail() {
   const { id } = useParams();
   const { can } = useAuth();
   const { toast } = useToast();
-  const qc = useQueryClient();
-  const q = useQuery({ queryKey: ['student', id], queryFn: () => api<any>(`/students/${id}`) });
+  const dispatch = useAppDispatch();
+  const q = useAppSelector(selectStudent);
+  const refresh = useCallback(() => void dispatch(fetchStudent(id!)), [dispatch, id]);
+  useEffect(() => refresh(), [refresh]);
   const [tab, setTab] = useState<'profile' | 'guardians' | 'documents' | 'history'>('profile');
   const [status, setStatus] = useState<{ to: string; reason: string } | null>(null);
-  const refresh = () => {
-    void qc.invalidateQueries({ queryKey: ['student', id] });
-    void qc.invalidateQueries({ queryKey: ['res', '/students'] });
-  };
-  const change = useMutation({
-    mutationFn: () =>
-      api(`/students/${id}/status`, { body: { status: status!.to, reason: status!.reason } }),
-    onSuccess: () => {
-      toast('success', 'Status updated');
-      setStatus(null);
-      refresh();
+  const change = useAction(
+    () =>
+      dispatch(
+        changeStudentStatus({ id: id!, status: status!.to, reason: status!.reason }),
+      ).unwrap(),
+    {
+      onSuccess: () => {
+        toast('success', 'Status updated');
+        setStatus(null);
+        refresh();
+      },
+      onError: (e) => toast('error', errMsg(e)),
     },
-    onError: (e) => toast('error', errMsg(e)),
-  });
-  if (q.isLoading) return <Skeleton rows={6} />;
-  if (q.isError) return <ErrorState error={q.error} retry={() => void q.refetch()} />;
+  );
+  if (q.status === 'error') return <ErrorState error={q.error} retry={refresh} />;
+  if (!q.data) return <Skeleton rows={6} />;
   const s = q.data;
   return (
     <>
@@ -198,12 +220,13 @@ export default function StudentDetail() {
 function Guardians({ studentId, refresh }: { studentId: string; refresh: () => void }) {
   const { can } = useAuth();
   const { toast } = useToast();
-  const qc = useQueryClient();
-  const q = useQuery({
-    queryKey: ['student-guardians', studentId],
-    queryFn: () => api<any[]>(`/students/${studentId}/guardians`),
-    enabled: can('guardian.view'),
-  });
+  const dispatch = useAppDispatch();
+  const q = useAppSelector(selectGuardians);
+  const canView = can('guardian.view');
+  const load = useCallback(() => void dispatch(fetchGuardians(studentId)), [dispatch, studentId]);
+  useEffect(() => {
+    if (canView) load();
+  }, [canView, load]);
   const [add, setAdd] = useState(false);
   const [v, setV] = useState<Record<string, any>>({
     fullName: '',
@@ -213,52 +236,54 @@ function Guardians({ studentId, refresh }: { studentId: string; refresh: () => v
   });
   const [del, setDel] = useState<any>(null);
   const done = () => {
-    void qc.invalidateQueries({ queryKey: ['student-guardians', studentId] });
+    if (canView) load();
     refresh();
   };
-  const save = useMutation({
-    mutationFn: () =>
-      api(`/students/${studentId}/guardians`, {
-        body: {
-          guardian: {
-            fullName: v.fullName,
-            mobile: v.mobile,
-            ...(v.email ? { email: v.email } : {}),
+  const save = useAction(
+    () =>
+      dispatch(
+        addGuardian({
+          id: studentId,
+          body: {
+            guardian: {
+              fullName: v.fullName,
+              mobile: v.mobile,
+              ...(v.email ? { email: v.email } : {}),
+            },
+            relation: v.relation,
+            isEmergency: !!v.isEmergency,
           },
-          relation: v.relation,
-          isEmergency: !!v.isEmergency,
-        },
-      }),
-    onSuccess: () => {
-      toast('success', 'Guardian added');
-      setAdd(false);
-      done();
+        }),
+      ).unwrap(),
+    {
+      onSuccess: () => {
+        toast('success', 'Guardian added');
+        setAdd(false);
+        done();
+      },
+      onError: (e) => toast('error', errMsg(e)),
     },
-    onError: (e) => toast('error', errMsg(e)),
-  });
-  const primary = useMutation({
-    mutationFn: (l: any) =>
-      api(`/students/${studentId}/guardians/${l.link_id}`, {
-        method: 'PATCH',
-        body: { isPrimary: true },
-      }),
-    onSuccess: done,
-    onError: (e) => toast('error', errMsg(e)),
-  });
-  const unlink = useMutation({
-    mutationFn: () => api(`/students/${studentId}/guardians/${del.link_id}`, { method: 'DELETE' }),
-    onSuccess: () => {
-      toast('success', 'Guardian unlinked');
-      setDel(null);
-      done();
+  );
+  const primary = useAction(
+    (l: any) => dispatch(setPrimaryGuardian({ id: studentId, linkId: l.link_id })).unwrap(),
+    { onSuccess: done, onError: (e) => toast('error', errMsg(e)) },
+  );
+  const unlink = useAction(
+    () => dispatch(unlinkGuardian({ id: studentId, linkId: del.link_id })).unwrap(),
+    {
+      onSuccess: () => {
+        toast('success', 'Guardian unlinked');
+        setDel(null);
+        done();
+      },
+      onError: (e) => {
+        toast('error', errMsg(e));
+        setDel(null);
+      },
     },
-    onError: (e) => {
-      toast('error', errMsg(e));
-      setDel(null);
-    },
-  });
-  if (q.isLoading) return <Skeleton />;
-  if (q.isError) return <ErrorState error={q.error} retry={() => void q.refetch()} />;
+  );
+  if (canView && q.status === 'error') return <ErrorState error={q.error} retry={load} />;
+  if (canView && !q.data) return <Skeleton />;
   return (
     <div className="card">
       <div className="flex justify-between border-b border-line p-3">
@@ -390,34 +415,35 @@ function Guardians({ studentId, refresh }: { studentId: string; refresh: () => v
 function Documents({ studentId, refresh }: { studentId: string; refresh: () => void }) {
   const { can } = useAuth();
   const { toast } = useToast();
-  const qc = useQueryClient();
-  const q = useQuery({
-    queryKey: ['student-docs', studentId],
-    queryFn: () => api<{ rows: any[] }>(`/student-documents?studentId=${studentId}&limit=100`),
-    enabled: can('student_document.view'),
-  });
+  const dispatch = useAppDispatch();
+  const q = useAppSelector(selectStudentDocs);
+  const canView = can('student_document.view');
+  const load = useCallback(
+    () => void dispatch(fetchStudentDocuments(studentId)),
+    [dispatch, studentId],
+  );
+  useEffect(() => {
+    if (canView) load();
+  }, [canView, load]);
   const [type, setType] = useState('id_proof');
   const [file, setFile] = useState<File | null>(null);
   const done = () => {
-    void qc.invalidateQueries({ queryKey: ['student-docs', studentId] });
-    void qc.invalidateQueries({ queryKey: ['res', '/student-documents'] });
+    if (canView) load();
     refresh();
   };
-  const up = useMutation({
-    mutationFn: async () => {
-      const sig = await api<any>('/student-documents/signature', { body: { studentId } });
-      const upload = await uploadSigned(sig, file!);
-      return api('/student-documents', { body: { studentId, docType: type, upload } });
+  const up = useAction(
+    () => dispatch(uploadStudentDocument({ studentId, docType: type, file: file! })).unwrap(),
+    {
+      onSuccess: () => {
+        toast('success', 'Document uploaded');
+        setFile(null);
+        done();
+      },
+      onError: (e) => toast('error', errMsg(e)),
     },
-    onSuccess: () => {
-      toast('success', 'Document uploaded');
-      setFile(null);
-      done();
-    },
-    onError: (e) => toast('error', errMsg(e)),
-  });
-  if (q.isLoading) return <Skeleton />;
-  if (q.isError) return <ErrorState error={q.error} retry={() => void q.refetch()} />;
+  );
+  if (canView && q.status === 'error') return <ErrorState error={q.error} retry={load} />;
+  if (canView && !q.data) return <Skeleton />;
   return (
     <div className="card">
       {can('student_document.add') && (
@@ -465,18 +491,17 @@ export function DocTable({
 }) {
   const { can } = useAuth();
   const { toast } = useToast();
+  const dispatch = useAppDispatch();
   const [rej, setRej] = useState<any>(null);
   const [reason, setReason] = useState('');
-  const verify = useMutation({
-    mutationFn: (d: any) => api(`/student-documents/${d.id}/verify`, { body: {} }),
+  const verify = useAction((d: any) => dispatch(verifyDocument(d.id)).unwrap(), {
     onSuccess: () => {
       toast('success', 'Verified');
       onChange();
     },
     onError: (e) => toast('error', errMsg(e)),
   });
-  const reject = useMutation({
-    mutationFn: () => api(`/student-documents/${rej.id}/reject`, { body: { reason } }),
+  const reject = useAction(() => dispatch(rejectDocument({ id: rej.id, reason })).unwrap(), {
     onSuccess: () => {
       toast('success', 'Rejected');
       setRej(null);
@@ -485,8 +510,7 @@ export function DocTable({
     },
     onError: (e) => toast('error', errMsg(e)),
   });
-  const remove = useMutation({
-    mutationFn: (d: any) => api(`/student-documents/${d.id}`, { method: 'DELETE' }),
+  const remove = useAction((d: any) => dispatch(deleteDocument(d.id)).unwrap(), {
     onSuccess: () => {
       toast('success', 'Deleted');
       onChange();
@@ -495,7 +519,7 @@ export function DocTable({
   });
   const view = async (d: any) => {
     try {
-      const l = await api<{ url: string }>(`/student-documents/${d.id}/url`);
+      const l = await dispatch(fetchDocumentUrl(d.id)).unwrap();
       window.open(l.url, '_blank', 'noopener,noreferrer');
     } catch (e) {
       toast('error', errMsg(e));
@@ -622,13 +646,11 @@ export function DocTable({
   );
 }
 export function StudentDocuments() {
-  const qc = useQueryClient();
+  const dispatch = useAppDispatch();
   const [status, setStatus] = useState('pending');
-  const q = useQuery({
-    queryKey: ['student-docs-all', status],
-    queryFn: () =>
-      api<{ rows: any[] }>(`/student-documents?limit=100${status ? `&status=${status}` : ''}`),
-  });
+  const q = useAppSelector(selectAllDocs);
+  const load = useCallback(() => void dispatch(fetchAllDocuments(status)), [dispatch, status]);
+  useEffect(() => load(), [load]);
   return (
     <>
       <PageHeader title="Student Documents" trail={['Students']} />
@@ -644,16 +666,12 @@ export function StudentDocuments() {
         ))}
       </div>
       <div className="card">
-        {q.isLoading ? (
+        {q.status === 'error' ? (
+          <ErrorState error={q.error} retry={load} />
+        ) : !q.data ? (
           <Skeleton />
-        ) : q.isError ? (
-          <ErrorState error={q.error} retry={() => void q.refetch()} />
         ) : (
-          <DocTable
-            rows={q.data!.rows}
-            showStudent
-            onChange={() => void qc.invalidateQueries({ queryKey: ['student-docs-all'] })}
-          />
+          <DocTable rows={q.data.rows} showStudent onChange={load} />
         )}
       </div>
     </>

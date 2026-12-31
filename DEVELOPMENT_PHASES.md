@@ -15,7 +15,7 @@ Legend: [ ] pending, [~] in progress, [x] done & verified.
 - [x] Phase 10 — Allocation, transfer, check-in/out, vacate, deposits
 - [x] Phase 11 — Fees, invoices, payments, allocations, refunds, fines, expenses, ledger, receipts
 - [x] Phase 12 — Attendance & leave
-- [ ] Phase 13 — Mess & visitors
+- [x] Phase 13 — Mess & visitors (mess plans, weekly menu, subscriptions, meal attendance, visitor register; mess expenses, mess feedback and security incidents are catalogued but not built yet)
 - [ ] Phase 14 — Staff & payroll
 - [ ] Phase 15 — Complaints & maintenance
 - [ ] Phase 16 — Inventory & assets

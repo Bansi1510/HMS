@@ -1,8 +1,9 @@
-import { ReactNode, useState } from 'react';
-import { useMutation, useQuery } from '@tanstack/react-query';
-import { papi } from '../../lib/platformApi';
-import { sessionStore } from '../../lib/api';
-import { supportSession } from '../../lib/support';
+import { ReactNode, useEffect, useState } from 'react';
+import { useAppDispatch, useAppSelector } from '../../store/hooks';
+import { enterPlatformOrganization } from '../../slices/platformEnter/thunk';
+import { fetchPlatformMembers } from '../../slices/platformOrganization/thunk';
+import { selectPlatformMembers } from '../../slices/platformOrganization/reducer';
+import { asQuery } from '../../service/platformQuery';
 import { usePlatform } from './PlatformApp';
 import { useToast } from '../../components/ui/Toast';
 import { Modal } from '../../components/ui/Modal';
@@ -11,24 +12,33 @@ import { Badge, Skeleton, Spinner, errMsg } from '../../components/ui/Common';
 /** Opens the hostel (organization) in the main app as the chosen user. System Admin only; no permission checks apply inside. */
 export function useLogin(orgId: string) {
   const { toast } = useToast();
-  return useMutation({
-    mutationFn: (a?: { userId?: string; hostelId?: string }) =>
-      papi<any>(`/organizations/${orgId}/enter`, { body: a?.userId ? { userId: a.userId } : {} }),
-    onSuccess: (d, a) => {
-      const hostelId = a?.hostelId;
-      sessionStore.set({ accessToken: d.accessToken, refreshToken: d.refreshToken });
-      supportSession.set({ organization: d.organization.name, expiresAt: d.expiresAt });
-      window.location.assign(hostelId ? `/hostel-dashboard/${hostelId}` : '/');
-    },
-    onError: (e) => toast('error', errMsg(e)),
-  });
+  const dispatch = useAppDispatch();
+  const [isPending, setPending] = useState(false);
+  const [variables, setVariables] = useState<{ userId?: string; hostelId?: string } | undefined>();
+  const mutate = (a?: { userId?: string; hostelId?: string }) => {
+    setPending(true);
+    setVariables(a);
+    dispatch(enterPlatformOrganization({ orgId, userId: a?.userId }))
+      .unwrap()
+      .then(() => {
+        const hostelId = a?.hostelId;
+        window.location.assign(hostelId ? `/hostel-dashboard/${hostelId}` : '/');
+      })
+      .catch((e) => {
+        toast('error', errMsg(e));
+        setPending(false);
+      });
+  };
+  return { mutate, isPending, variables };
 }
 
 function Users({ id, name, onClose }: { id: string; name: string; onClose: () => void }) {
-  const q = useQuery({
-    queryKey: ['platform-members', id],
-    queryFn: () => papi<any[]>(`/organizations/${id}/members`),
-  });
+  const dispatch = useAppDispatch();
+  const members = useAppSelector(selectPlatformMembers);
+  useEffect(() => {
+    void dispatch(fetchPlatformMembers(id));
+  }, [dispatch, id]);
+  const q = asQuery(members, () => void dispatch(fetchPlatformMembers(id)));
   const go = useLogin(id);
   return (
     <Modal
@@ -57,7 +67,7 @@ function Users({ id, name, onClose }: { id: string; name: string; onClose: () =>
               </tr>
             </thead>
             <tbody>
-              {(q.data ?? []).map((u) => (
+              {((q.data ?? []) as any[]).map((u) => (
                 <tr key={u.user_id} className="border-t border-line">
                   <td className="p-2">
                     <b>{u.name || '—'}</b>

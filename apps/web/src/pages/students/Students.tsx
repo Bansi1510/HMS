@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { useMutation } from '@tanstack/react-query';
-import { api } from '../../lib/api';
+import { useAppDispatch } from '../../store/hooks';
+import { useAction } from '../../hooks/useAction';
+import { admissionAction } from '../../slices/student/thunk';
 import { useAuth } from '../../lib/auth';
 import { useToast } from '../../components/ui/Toast';
 import { Modal } from '../../components/ui/Modal';
@@ -177,22 +178,29 @@ function AdmissionAction({ act, onClose }: { act: NonNullable<Act>; onClose: () 
   const [text, setText] = useState('');
   const [joined, setJoined] = useState(act.row.expected_join_date ?? '');
   const need = act.kind === 'reject' || act.kind === 'cancel';
-  const go = useMutation({
-    mutationFn: () =>
-      api<any>(`/admissions/${act.row.id}/${act.kind}`, {
-        body:
-          act.kind === 'admit'
-            ? clean({ joinedOn: joined })
-            : act.kind === 'approve'
-              ? clean({ note: text })
-              : { reason: text },
-      }),
-    onSuccess: (r) => {
-      toast('success', act.kind === 'admit' ? `Admitted as ${r.student.admission_no}` : 'Done');
-      onClose();
+  const dispatch = useAppDispatch();
+  const go = useAction(
+    () =>
+      dispatch(
+        admissionAction({
+          id: act.row.id,
+          kind: act.kind,
+          body:
+            act.kind === 'admit'
+              ? clean({ joinedOn: joined })
+              : act.kind === 'approve'
+                ? clean({ note: text })
+                : { reason: text },
+        }),
+      ).unwrap(),
+    {
+      onSuccess: (r: any) => {
+        toast('success', act.kind === 'admit' ? `Admitted as ${r.student.admission_no}` : 'Done');
+        onClose();
+      },
+      onError: (e) => toast('error', errMsg(e)),
     },
-    onError: (e) => toast('error', errMsg(e)),
-  });
+  );
   const title = {
     approve: 'Approve application',
     reject: 'Reject application',

@@ -1,8 +1,22 @@
-import { useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Grid } from '../../components/ui/Grid';
 import { Link } from 'react-router-dom';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { api, qs } from '../../lib/api';
+import { useAppDispatch, useAppSelector } from '../../store/hooks';
+import { useAction } from '../../hooks/useAction';
+import { useOptions } from '../../hooks/useOptions';
+import { invalidateOptions } from '../../slices/options/reducer';
+import {
+  allocateBed,
+  allocationAction,
+  checkInAllocation,
+  fetchAllocations,
+  fetchFreeBeds,
+  transferAllocation,
+  updateAllocationRent,
+} from '../../slices/allocation/thunk';
+import { selectAllocations, selectFreeBeds } from '../../slices/allocation/reducer';
+import { searchStudents } from '../../slices/studentPicker/thunk';
+import { selectPicked } from '../../slices/studentPicker/reducer';
 import { useAuth } from '../../lib/auth';
 import { useToast } from '../../components/ui/Toast';
 import { Modal } from '../../components/ui/Modal';
@@ -17,7 +31,6 @@ import {
   Spinner,
   errMsg,
 } from '../../components/ui/Common';
-import { useOptions } from '../infrastructure/Resource';
 
 const date = (d?: string | null) =>
   d
@@ -44,12 +57,12 @@ export function StudentPicker({
   status?: string;
 }) {
   const [text, setText] = useState('');
-  const q = useQuery({
-    queryKey: ['student-pick', text, status],
-    queryFn: () => api<{ rows: any[] }>(`/students${qs({ q: text, status, limit: 8 })}`),
-    enabled: text.trim().length >= 2,
-    staleTime: 15_000,
-  });
+  const dispatch = useAppDispatch();
+  const enabled = text.trim().length >= 2;
+  const q = useAppSelector(selectPicked(text, status));
+  useEffect(() => {
+    if (enabled) void dispatch(searchStudents({ q: text, status }));
+  }, [dispatch, enabled, text, status]);
   if (value)
     return (
       <div className="flex items-center justify-between rounded border border-line p-2">
@@ -72,14 +85,14 @@ export function StudentPicker({
       />
       {text.trim().length >= 2 && (
         <ul className="mt-1 max-h-48 overflow-auto rounded border border-line">
-          {q.isLoading ? (
+          {!q || (q.status === 'loading' && !q.rows.length) ? (
             <li className="p-2">
               <Spinner />
             </li>
-          ) : !q.data?.rows.length ? (
+          ) : !q.rows.length ? (
             <li className="p-2 text-muted">No matching students</li>
           ) : (
-            q.data.rows.map((s) => (
+            q.rows.map((s) => (
               <li key={s.id}>
                 <button
                   className="w-full px-3 py-2 text-left hover:bg-page"
@@ -107,28 +120,33 @@ function AllocateModal({ onClose }: { onClose: () => void }) {
   const [start, setStart] = useState('');
   const [rent, setRent] = useState('');
   const hostels = useOptions('/hostels', (r) => `${r.name} (${r.type})`);
-  const beds = useQuery({
-    queryKey: ['free-beds', hostel],
-    queryFn: () =>
-      api<{ rows: any[] }>(`/beds${qs({ status: 'available', hostelId: hostel, limit: 100 })}`),
-    enabled: !!hostel,
-  });
-  const go = useMutation({
-    mutationFn: () =>
-      api('/allocations', {
-        body: {
+  const dispatch = useAppDispatch();
+  const fb = useAppSelector(selectFreeBeds);
+  useEffect(() => {
+    if (hostel) void dispatch(fetchFreeBeds(hostel));
+  }, [dispatch, hostel]);
+  const beds = {
+    isLoading: !!hostel && fb.status === 'loading' && !fb.data.length,
+    rows: hostel ? fb.data : undefined,
+  };
+  const go = useAction(
+    () =>
+      dispatch(
+        allocateBed({
           studentId: student.id,
           bedId,
           ...(start ? { startDate: start } : {}),
           ...(rent ? { rent: Number(rent) } : {}),
-        },
-      }),
-    onSuccess: () => {
-      toast('success', 'Bed allocated');
-      onClose();
+        }),
+      ).unwrap(),
+    {
+      onSuccess: () => {
+        toast('success', 'Bed allocated');
+        onClose();
+      },
+      onError: (e) => toast('error', errMsg(e)),
     },
-    onError: (e) => toast('error', errMsg(e)),
-  });
+  );
   return (
     <Modal
       open
@@ -177,13 +195,9 @@ function AllocateModal({ onClose }: { onClose: () => void }) {
           onChange={(e) => setBedId(e.target.value)}
         >
           <option value="">
-            {beds.isLoading
-              ? 'Loading…'
-              : beds.data?.rows.length === 0
-                ? 'No free beds'
-                : 'Select…'}
+            {beds.isLoading ? 'Loading…' : beds.rows?.length === 0 ? 'No free beds' : 'Select…'}
           </option>
-          {beds.data?.rows.map((b) => (
+          {beds.rows?.map((b) => (
             <option key={b.id} value={b.id}>
               Room {b.room_no} · Bed {b.bed_no}
             </option>
@@ -224,31 +238,41 @@ function ActionModal({ act, onClose }: { act: NonNullable<Act>; onClose: () => v
   const [bedId, setBedId] = useState('');
   const [out, setOut] = useState('');
   const [rent, setRent] = useState(String(act.row.rent));
-  const beds = useQuery({
-    queryKey: ['free-beds', act.row.hostel_id, 'transfer'],
-    queryFn: () => api<{ rows: any[] }>(`/beds${qs({ status: 'available', limit: 100 })}`),
-    enabled: act.kind === 'transfer',
-  });
-  const go = useMutation({
-    mutationFn: () =>
+  const dispatch = useAppDispatch();
+  const fb = useAppSelector(selectFreeBeds);
+  useEffect(() => {
+    if (act.kind === 'transfer') void dispatch(fetchFreeBeds(''));
+  }, [dispatch, act.kind]);
+  const beds = {
+    isLoading: act.kind === 'transfer' && fb.status === 'loading' && !fb.data.length,
+    data: act.kind === 'transfer' ? { rows: fb.data } : undefined,
+  };
+  const go = useAction(
+    (): Promise<any> =>
       act.kind === 'rent'
-        ? api(`/allocations/${act.row.id}`, { method: 'PATCH', body: { rent: Number(rent) } })
+        ? dispatch(updateAllocationRent({ id: act.row.id, rent: Number(rent) })).unwrap()
         : act.kind === 'transfer'
-          ? api(`/allocations/${act.row.id}/transfer`, { body: { bedId, reason } })
-          : api(`/allocations/${act.row.id}/${act.kind}`, {
-              body: { reason, ...(act.kind === 'vacate' && out ? { checkOutDate: out } : {}) },
-            }),
-    onSuccess: (r: any) => {
-      toast(
-        'success',
-        act.kind === 'vacate' && Number(r.depositHeld) > 0
-          ? `Vacated. Security deposit held: ${inr(r.depositHeld)} — settle it under Deposits.`
-          : 'Done',
-      );
-      onClose();
+          ? dispatch(transferAllocation({ id: act.row.id, bedId, reason })).unwrap()
+          : dispatch(
+              allocationAction({
+                id: act.row.id,
+                kind: act.kind,
+                body: { reason, ...(act.kind === 'vacate' && out ? { checkOutDate: out } : {}) },
+              }),
+            ).unwrap(),
+    {
+      onSuccess: (r: any) => {
+        toast(
+          'success',
+          act.kind === 'vacate' && Number(r.depositHeld) > 0
+            ? `Vacated. Security deposit held: ${inr(r.depositHeld)} — settle it under Deposits.`
+            : 'Done',
+        );
+        onClose();
+      },
+      onError: (e) => toast('error', errMsg(e)),
     },
-    onError: (e) => toast('error', errMsg(e)),
-  });
+  );
   const title = {
     vacate: 'Vacate (check out)',
     cancel: 'Cancel reservation',
@@ -330,7 +354,7 @@ function ActionModal({ act, onClose }: { act: NonNullable<Act>; onClose: () => v
 export default function Allocations() {
   const { can } = useAuth();
   const { toast } = useToast();
-  const qc = useQueryClient();
+  const dispatch = useAppDispatch();
   const [page, setPage] = useState(1);
   const [status, setStatus] = useState('active');
   const [hostelId, setHostelId] = useState('');
@@ -338,21 +362,17 @@ export default function Allocations() {
   const [alloc, setAlloc] = useState(false);
   const [act, setAct] = useState<Act>(null);
   const hostels = useOptions('/hostels', (r) => r.name);
-  const q = useQuery({
-    queryKey: ['allocations', page, status, hostelId, search],
-    queryFn: () =>
-      api<{ rows: any[]; meta: any }>(
-        `/allocations${qs({ page, limit: 10, status, hostelId, q: search })}`,
-      ),
-    placeholderData: (p) => p,
-  });
+  const q = useAppSelector(selectAllocations);
+  const load = useCallback(
+    () => void dispatch(fetchAllocations({ page, limit: 10, status, hostelId, q: search })),
+    [dispatch, page, status, hostelId, search],
+  );
+  useEffect(() => load(), [load]);
   const refresh = () => {
-    void qc.invalidateQueries({ queryKey: ['allocations'] });
-    void qc.invalidateQueries({ queryKey: ['free-beds'] });
-    void qc.invalidateQueries({ queryKey: ['opts'] });
+    load();
+    dispatch(invalidateOptions(undefined));
   };
-  const checkIn = useMutation({
-    mutationFn: (r: any) => api(`/allocations/${r.id}/check-in`, { body: {} }),
+  const checkIn = useAction((r: any) => dispatch(checkInAllocation(r.id)).unwrap(), {
     onSuccess: () => {
       toast('success', 'Checked in');
       refresh();
@@ -415,11 +435,11 @@ export default function Allocations() {
             ))}
           </select>
         </div>
-        {q.isLoading ? (
+        {q.status === 'idle' || (q.status === 'loading' && !q.data.meta) ? (
           <Skeleton />
-        ) : q.isError ? (
-          <ErrorState error={q.error} retry={() => void q.refetch()} />
-        ) : !q.data?.rows.length ? (
+        ) : q.status === 'error' ? (
+          <ErrorState error={q.error} retry={load} />
+        ) : !q.data.rows.length ? (
           <Empty title="No allocations found" />
         ) : (
           <>
@@ -512,9 +532,9 @@ export default function Allocations() {
               ]}
             />
             <Pagination
-              page={q.data.meta.page}
-              limit={q.data.meta.limit}
-              total={q.data.meta.total}
+              page={q.data.meta!.page}
+              limit={q.data.meta!.limit}
+              total={q.data.meta!.total}
               onPage={setPage}
             />
           </>

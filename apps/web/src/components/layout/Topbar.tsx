@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { supportSession } from '../../lib/support';
-import { sessionStore } from '../../lib/api';
+import { authService } from '../../service/auth.service';
 import { useNavigate } from 'react-router-dom';
 import { Icon } from '../ui/Icon';
 import { useAuth } from '../../lib/auth';
@@ -165,7 +165,7 @@ export function Topbar({
   const ref = useOutside(() => setOpen(false));
   const support = supportSession.get();
   const exitToPlatform = () => {
-    sessionStore.set(null);
+    authService.clearSession();
     supportSession.set(null);
     window.location.assign('/platform');
   };
@@ -211,7 +211,7 @@ export function Topbar({
             aria-label="Account menu"
             onClick={() => setOpen(!open)}
           >
-            <Icon name={support ? "shield" : "users"} size={16} />
+            <Icon name={support ? 'shield' : 'users'} size={16} />
           </button>
           {open && support && (
             <div className="absolute right-0 top-11 z-50 w-56 rounded bg-card py-1 text-ink shadow-pop">

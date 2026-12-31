@@ -15,14 +15,16 @@ async function upsert(Model, key, values, transaction) {
     );
   return row.update(values, { transaction });
 }
-/** M = model set of an owner connection; transaction = the caller's transaction. */
-async function sync(M, transaction) {
+/** M = model set of an owner connection; transaction = the caller's transaction.  = group codes to sync (default: all). */
+async function sync(M, transaction, only = null) {
   let gi = 0;
   for (const g of GROUPS) {
+    gi += 1;
+    if (only && !only.includes(g.code)) continue;
     const group = await upsert(
       M.PermissionGroup,
       { code: g.code },
-      { name: g.name, icon: g.icon, sortOrder: ++gi * 10 },
+      { name: g.name, icon: g.icon, sortOrder: gi * 10 },
       transaction,
     );
     let mi = 0;

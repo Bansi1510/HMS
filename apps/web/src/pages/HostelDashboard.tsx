@@ -1,7 +1,8 @@
-import { ReactNode } from 'react';
+import { ReactNode, useCallback, useEffect } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { useQuery } from '@tanstack/react-query';
-import { api } from '../lib/api';
+import { useAppDispatch, useAppSelector } from '../store/hooks';
+import { fetchHostelDashboard } from '../slices/hostelDashboard/thunk';
+import { selectHostelDashboard } from '../slices/hostelDashboard/reducer';
 import { supportSession } from '../lib/support';
 import { Icon } from '../components/ui/Icon';
 import { Bars, Card, COLORS, Donut, Meter, pctTone } from '../components/ui/Charts';
@@ -63,11 +64,16 @@ function Tile({
 /** One hostel at a glance. Sections appear according to the viewer's rights for this hostel. */
 export default function HostelDashboard() {
   const { id } = useParams();
-  const q = useQuery({
-    queryKey: ['hostel-dashboard', id],
-    queryFn: () => api<any>(`/dashboard/hostels/${id}`),
-    refetchInterval: 60_000,
-  });
+  const dispatch = useAppDispatch();
+  const q = useAppSelector(selectHostelDashboard);
+  const load = useCallback(() => {
+    if (id) void dispatch(fetchHostelDashboard(id));
+  }, [dispatch, id]);
+  useEffect(() => {
+    load();
+    const t = setInterval(load, 60_000);
+    return () => clearInterval(t);
+  }, [load]);
   const d = q.data;
   const sup = supportSession.get();
   return (
@@ -79,20 +85,16 @@ export default function HostelDashboard() {
             <Link className="btn-light btn-sm" to="/?all=1">
               All hostels
             </Link>
-            <button
-              className="btn-light btn-sm"
-              onClick={() => void q.refetch()}
-              disabled={q.isFetching}
-            >
-              {q.isFetching ? 'Refreshing…' : 'Refresh'}
+            <button className="btn-light btn-sm" onClick={load} disabled={q.status === 'loading'}>
+              {q.status === 'loading' ? 'Refreshing…' : 'Refresh'}
             </button>
           </div>
         }
       />
-      {q.isLoading ? (
+      {q.status === 'idle' || (q.status === 'loading' && !d) ? (
         <Skeleton rows={8} />
-      ) : q.isError ? (
-        <ErrorState error={q.error} retry={() => void q.refetch()} />
+      ) : q.status === 'error' ? (
+        <ErrorState error={q.error} retry={load} />
       ) : (
         d && (
           <>

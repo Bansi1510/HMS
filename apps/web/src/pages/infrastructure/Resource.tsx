@@ -1,7 +1,16 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { Grid } from '../../components/ui/Grid';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { api, qs } from '../../lib/api';
+import { useAppDispatch, useAppSelector } from '../../store/hooks';
+import { useAction } from '../../hooks/useAction';
+import { useOptions } from '../../hooks/useOptions';
+import { invalidateOptions } from '../../slices/options/reducer';
+import {
+  createResource,
+  deleteResource,
+  fetchResource,
+  updateResource,
+} from '../../slices/resource/thunk';
+import { selectResource } from '../../slices/resource/reducer';
 import { useAuth } from '../../lib/auth';
 import { useToast } from '../../components/ui/Toast';
 import { Modal, Confirm } from '../../components/ui/Modal';
@@ -76,19 +85,7 @@ export const statusTone = (s: string) =>
     }) as Record<string, any>
   )[s] || 'muted';
 
-/** Remote option list (e.g. hostels for a select). */
-export function useOptions(path: string, label: (r: any) => string) {
-  const q = useQuery({
-    queryKey: ['opts', path],
-    queryFn: () => api<{ rows: any[] }>(`${path}${qs({ limit: 100 })}`),
-    staleTime: 60_000,
-  });
-  return {
-    rows: q.data?.rows ?? [],
-    opts: (q.data?.rows ?? []).map((r) => ({ value: r.id as string, label: label(r) })),
-    loading: q.isLoading,
-  };
-}
+export { useOptions } from '../../hooks/useOptions';
 function RemoteSelect({
   f,
   form,
@@ -164,20 +161,24 @@ export function FieldInput({
 export default function Resource(p: ResourceProps) {
   const { can } = useAuth();
   const { toast } = useToast();
-  const qc = useQueryClient();
+  const dispatch = useAppDispatch();
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState('');
   const [flt, setFlt] = useState<Record<string, string>>({});
-  const key = ['res', p.path, page, search, flt];
-  const q = useQuery({
-    queryKey: key,
-    queryFn: () =>
-      api<{ rows: any[]; meta: any }>(`${p.path}${qs({ page, limit: 10, q: search, ...flt })}`),
-    placeholderData: (x) => x,
-  });
+  const q = useAppSelector(selectResource(p.path));
+  const fltKey = JSON.stringify(flt);
+  const load = useCallback(
+    () =>
+      void dispatch(
+        fetchResource({ path: p.path, params: { page, limit: 10, q: search, ...flt } }),
+      ),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [dispatch, p.path, page, search, fltKey],
+  );
+  useEffect(() => load(), [load]);
   const refresh = () => {
-    void qc.invalidateQueries({ queryKey: ['res', p.path] });
-    void qc.invalidateQueries({ queryKey: ['opts'] });
+    load();
+    dispatch(invalidateOptions(undefined));
   };
   useEffect(() => {
     const f = () => refresh();
@@ -194,20 +195,21 @@ export default function Resource(p: ResourceProps) {
     setV(r === 'new' ? p.blank : p.toForm(r));
   };
   const isNew = row === 'new';
-  const save = useMutation({
-    mutationFn: () =>
+  const save = useAction(
+    () =>
       isNew
-        ? api(p.path, { body: p.toBody(v, true) })
-        : api(`${p.path}/${row.id}`, { method: 'PATCH', body: p.toBody(v, false) }),
-    onSuccess: () => {
-      toast('success', `${p.singular} saved`);
-      setForm(null);
-      refresh();
+        ? dispatch(createResource({ path: p.path, body: p.toBody(v, true) })).unwrap()
+        : dispatch(updateResource({ path: p.path, id: row.id, body: p.toBody(v, false) })).unwrap(),
+    {
+      onSuccess: () => {
+        toast('success', `${p.singular} saved`);
+        setForm(null);
+        refresh();
+      },
+      onError: (e) => toast('error', errMsg(e)),
     },
-    onError: (e) => toast('error', errMsg(e)),
-  });
-  const remove = useMutation({
-    mutationFn: () => api(`${p.path}/${del.id}`, { method: 'DELETE' }),
+  );
+  const remove = useAction(() => dispatch(deleteResource({ path: p.path, id: del.id })).unwrap(), {
     onSuccess: () => {
       toast('success', `${p.singular} deleted`);
       setDel(null);
@@ -265,11 +267,11 @@ export default function Resource(p: ResourceProps) {
             />
           ))}
         </div>
-        {q.isLoading ? (
+        {!q || q.status === 'idle' || (q.status === 'loading' && !q.data.meta) ? (
           <Skeleton />
-        ) : q.isError ? (
-          <ErrorState error={q.error} retry={() => void q.refetch()} />
-        ) : !q.data?.rows.length ? (
+        ) : q.status === 'error' && !q.data.meta ? (
+          <ErrorState error={q.error} retry={load} />
+        ) : !q.data.rows.length ? (
           <Empty
             title={`No ${p.title.toLowerCase()} found`}
             hint={
@@ -325,9 +327,9 @@ export default function Resource(p: ResourceProps) {
               ]}
             />
             <Pagination
-              page={q.data.meta.page}
-              limit={q.data.meta.limit}
-              total={q.data.meta.total}
+              page={q.data.meta!.page}
+              limit={q.data.meta!.limit}
+              total={q.data.meta!.total}
               onPage={setPage}
             />
           </>

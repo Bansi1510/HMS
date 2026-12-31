@@ -1,8 +1,27 @@
-import { useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Grid } from '../../components/ui/Grid';
 import { NavLink, useLocation } from 'react-router-dom';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { api } from '../../lib/api';
+import { useAppDispatch, useAppSelector } from '../../store/hooks';
+import {
+  checkoutPlan,
+  fetchPlans,
+  fetchSubHistory,
+  fetchSubInvoice,
+  fetchSubInvoices,
+  fetchSubPayments,
+  fetchSubscription,
+  payManual,
+  payRazorpay,
+  subscriptionAction,
+} from '../../slices/subscription/thunk';
+import {
+  selectCurrent,
+  selectPlans,
+  selectSubHistory,
+  selectSubInvoice,
+  selectSubInvoices,
+  selectSubPayments,
+} from '../../slices/subscription/reducer';
 import { useAuth } from '../../lib/auth';
 import { useToast } from '../../components/ui/Toast';
 import { Modal, Confirm } from '../../components/ui/Modal';
@@ -196,43 +215,61 @@ export default function Subscription() {
 function Overview() {
   const { can, reloadMe } = useAuth();
   const { toast } = useToast();
-  const qc = useQueryClient();
+  const dispatch = useAppDispatch();
   const [cycle, setCycle] = useState<Cycle>('monthly');
   const [pay, setPay] = useState<Invoice | null>(null);
   const [cancel, setCancel] = useState(false);
-  const cur = useQuery({ queryKey: ['sub'], queryFn: () => api<Current>('/subscription') });
-  const plans = useQuery({
-    queryKey: ['sub-plans'],
-    queryFn: () => api<Plan[]>('/subscription/plans'),
-  });
+  const cur = useAppSelector(selectCurrent);
+  const plans = useAppSelector(selectPlans);
+  const loadCur = useCallback(() => void dispatch(fetchSubscription()), [dispatch]);
+  useEffect(() => {
+    loadCur();
+    void dispatch(fetchPlans());
+  }, [dispatch, loadCur]);
   const refresh = () => {
-    void qc.invalidateQueries({ queryKey: ['sub'] });
-    void qc.invalidateQueries({ queryKey: ['sub-invoices'] });
+    loadCur();
+    void dispatch(fetchSubInvoices());
     void reloadMe();
   };
-  const checkout = useMutation({
-    mutationFn: (planCode: string) =>
-      api<any>('/subscription/checkout', { body: { planCode, billingCycle: cycle } }),
-    onSuccess: (r) => {
-      if (r.scheduled) {
-        toast('success', `Downgrade to ${r.plan.name} scheduled for ${date(r.effectiveAt)}`);
-        refresh();
-      } else setPay(r.invoice);
+  const [picking, setPicking] = useState<string | null>(null);
+  const checkout = {
+    isPending: picking !== null,
+    variables: picking,
+    mutate: (planCode: string) => {
+      setPicking(planCode);
+      dispatch(checkoutPlan({ planCode, billingCycle: cycle }))
+        .unwrap()
+        .then((r: any) => {
+          if (r.scheduled) {
+            toast('success', `Downgrade to ${r.plan.name} scheduled for ${date(r.effectiveAt)}`);
+            refresh();
+          } else setPay(r.invoice);
+        })
+        .catch((e) => toast('error', errMsg(e)))
+        .finally(() => setPicking(null));
     },
-    onError: (e) => toast('error', errMsg(e)),
-  });
-  const act = useMutation({
-    mutationFn: (p: string) => api(`/subscription/${p}`, { method: 'POST', body: {} }),
-    onSuccess: () => {
-      toast('success', 'Updated');
-      setCancel(false);
-      refresh();
+  };
+  const [acting, setActing] = useState(false);
+  const act = {
+    isPending: acting,
+    mutate: (p: string) => {
+      setActing(true);
+      dispatch(subscriptionAction(p))
+        .unwrap()
+        .then(() => {
+          toast('success', 'Updated');
+          setCancel(false);
+          refresh();
+        })
+        .catch((e) => toast('error', errMsg(e)))
+        .finally(() => setActing(false));
     },
-    onError: (e) => toast('error', errMsg(e)),
-  });
-  if (cur.isLoading || plans.isLoading) return <Skeleton rows={6} />;
-  if (cur.isError) return <ErrorState error={cur.error} retry={() => void cur.refetch()} />;
-  const c = cur.data!;
+  };
+  if ((cur.status === 'loading' && !cur.data) || (plans.status === 'loading' && !plans.data.length))
+    return <Skeleton rows={6} />;
+  if (cur.status === 'error') return <ErrorState error={cur.error} retry={loadCur} />;
+  if (!cur.data) return <Skeleton rows={6} />;
+  const c = cur.data as Current;
   return (
     <>
       <StatusBanner c={c} />
@@ -273,7 +310,12 @@ function Overview() {
             <button
               key={i.id}
               className="btn-primary mt-3 w-full"
-              onClick={async () => setPay(await api<Invoice>(`/subscription/invoices/${i.id}`))}
+              onClick={() =>
+                dispatch(fetchSubInvoice(i.id))
+                  .unwrap()
+                  .then((inv: any) => setPay(inv as Invoice))
+                  .catch((e) => toast('error', errMsg(e)))
+              }
             >
               Pay {i.invoice_number} · {inr(i.total)}
             </button>
@@ -350,7 +392,7 @@ function Overview() {
             </div>
           </div>
           <div className="grid gap-4 md:grid-cols-3">
-            {plans.data?.map((p) => {
+            {(plans.data as Plan[]).map((p) => {
               const price = cycle === 'yearly' ? p.price_yearly : p.price_monthly;
               const mine = p.code === c.plan.code && ['active', 'past_due'].includes(c.status);
               return (
@@ -447,6 +489,7 @@ function Overview() {
 
 function PayModal({ invoice, onClose }: { invoice: Invoice; onClose: () => void }) {
   const { toast } = useToast();
+  const dispatch = useAppDispatch();
   const [mode, setMode] = useState<'online' | 'manual'>('online');
   const [busy, setBusy] = useState(false);
   const [wait, setWait] = useState(false);
@@ -461,7 +504,7 @@ function PayModal({ invoice, onClose }: { invoice: Invoice; onClose: () => void 
   const online = async () => {
     setBusy(true);
     try {
-      const o = await api<any>(`/subscription/invoices/${invoice.id}/pay/razorpay`, { body: {} });
+      const o = await dispatch(payRazorpay(invoice.id)).unwrap();
       await loadRazorpay();
       const R = (window as any).Razorpay;
       new R({
@@ -477,7 +520,7 @@ function PayModal({ invoice, onClose }: { invoice: Invoice; onClose: () => void 
           setWait(true);
           for (let i = 0; i < 20; i++) {
             await new Promise((r) => setTimeout(r, 2000));
-            const s = await api<Current>('/subscription');
+            const s = (await dispatch(fetchSubscription()).unwrap()) as Current;
             if (s.openInvoices.every((x) => x.id !== invoice.id)) {
               toast('success', 'Payment confirmed');
               return onClose();
@@ -497,52 +540,21 @@ function PayModal({ invoice, onClose }: { invoice: Invoice; onClose: () => void 
       setBusy(false);
     }
   };
-  const uploadProof = async (): Promise<string | undefined> => {
-    let sig: any;
-    try {
-      sig = await api<any>('/subscription/proof/signature', { body: {} });
-    } catch (e: any) {
-      if (e.status === 503) return undefined;
-      throw e;
-    } // uploads not configured
-    if (!file) throw new Error('Attach a screenshot or PDF of the payment');
-    if (file.size > sig.maxBytes) throw new Error('File is larger than 5 MB');
-    const fd = new FormData();
-    fd.append('file', file);
-    fd.append('api_key', sig.apiKey);
-    fd.append('timestamp', String(sig.timestamp));
-    fd.append('folder', sig.folder);
-    fd.append('type', sig.type);
-    fd.append('signature', sig.signature);
-    const res = await fetch(sig.uploadUrl, { method: 'POST', body: fd });
-    const u = await res.json();
-    if (!res.ok) throw new Error('Upload failed');
-    const r = await api<{ fileId: string }>('/subscription/proof', {
-      body: {
-        publicId: u.public_id,
-        version: u.version,
-        signature: u.signature,
-        resourceType: u.resource_type,
-        bytes: u.bytes,
-        format: u.format,
-        originalFilename: u.original_filename,
-      },
-    });
-    return r.fileId;
-  };
   const manual = async () => {
     setBusy(true);
     try {
-      const proofFileId = await uploadProof();
-      await api(`/subscription/invoices/${invoice.id}/pay/manual`, {
-        body: {
-          reference: m.reference.trim(),
-          amount: Number(invoice.total),
-          paidOn: new Date(m.paidOn).toISOString(),
-          note: m.note || undefined,
-          proofFileId,
-        },
-      });
+      await dispatch(
+        payManual({
+          id: invoice.id,
+          file,
+          body: {
+            reference: m.reference.trim(),
+            amount: Number(invoice.total),
+            paidOn: new Date(m.paidOn).toISOString(),
+            note: m.note || undefined,
+          },
+        }),
+      ).unwrap();
       setSent(true);
     } catch (e) {
       toast('error', errMsg(e));
@@ -684,21 +696,21 @@ const InvoiceLines = ({ i }: { i: Invoice }) => (
 function Invoices() {
   const { can } = useAuth();
   const [view, setView] = useState<string | null>(null);
-  const q = useQuery({
-    queryKey: ['sub-invoices'],
-    queryFn: () => api<Invoice[]>('/subscription/invoices'),
-  });
-  const one = useQuery({
-    queryKey: ['sub-invoice', view],
-    enabled: !!view,
-    queryFn: () => api<Invoice>(`/subscription/invoices/${view}`),
-  });
-  if (q.isLoading) return <Skeleton />;
-  if (q.isError) return <ErrorState error={q.error} retry={() => void q.refetch()} />;
+  const dispatch = useAppDispatch();
+  const q = useAppSelector(selectSubInvoices);
+  const oneSel = useAppSelector(selectSubInvoice);
+  const loadList = useCallback(() => void dispatch(fetchSubInvoices()), [dispatch]);
+  useEffect(loadList, [loadList]);
+  useEffect(() => {
+    if (view) void dispatch(fetchSubInvoice(view));
+  }, [dispatch, view]);
+  const one = { data: oneSel.data?.id === view ? (oneSel.data as Invoice) : null };
+  if (q.status === 'loading' && !q.data.length) return <Skeleton />;
+  if (q.status === 'error') return <ErrorState error={q.error} retry={loadList} />;
   return (
     <>
       <div className="card overflow-x-auto">
-        {!q.data?.length ? (
+        {!q.data.length ? (
           <Empty title="No invoices yet" />
         ) : (
           <Grid
@@ -759,7 +771,7 @@ function Invoices() {
           ) : undefined
         }
       >
-        {one.isLoading || !one.data ? (
+        {!one.data ? (
           <Skeleton rows={4} />
         ) : (
           <div id="invoice-print">
@@ -800,20 +812,20 @@ function Invoices() {
 }
 
 function Payments() {
-  const q = useQuery({
-    queryKey: ['sub-payments'],
-    queryFn: () => api<any[]>('/subscription/payments'),
-  });
-  const h = useQuery({
-    queryKey: ['sub-history'],
-    queryFn: () => api<any[]>('/subscription/history'),
-  });
-  if (q.isLoading) return <Skeleton />;
-  if (q.isError) return <ErrorState error={q.error} retry={() => void q.refetch()} />;
+  const dispatch = useAppDispatch();
+  const q = useAppSelector(selectSubPayments);
+  const h = useAppSelector(selectSubHistory);
+  const loadList = useCallback(() => {
+    void dispatch(fetchSubPayments());
+    void dispatch(fetchSubHistory());
+  }, [dispatch]);
+  useEffect(loadList, [loadList]);
+  if (q.status === 'loading' && !q.data.length) return <Skeleton />;
+  if (q.status === 'error') return <ErrorState error={q.error} retry={loadList} />;
   return (
     <>
       <div className="card overflow-x-auto">
-        {!q.data?.length ? (
+        {!q.data.length ? (
           <Empty title="No payments yet" />
         ) : (
           <Grid

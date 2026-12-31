@@ -11,5 +11,7 @@ module.exports = (v1) => {
   v1.use(require('./routes_controller/allocation/allocation.routes'));
   v1.use(require('./routes_controller/finance/finance.routes'));
   v1.use(require('./routes_controller/attendance/attendance.routes'));
+  v1.use(require('./routes_controller/mess/mess.routes'));
+  v1.use(require('./routes_controller/visitors/visitors.routes'));
   v1.use(require('./routes_controller/dashboard/dashboard.routes')); // role-filtered dashboard insights
 };

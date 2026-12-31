@@ -1,8 +1,9 @@
-import { ReactNode } from 'react';
+import { ReactNode, useCallback, useEffect } from 'react';
 import { supportSession } from '../lib/support';
-import { useQuery } from '@tanstack/react-query';
 import { Link, Navigate, useSearchParams } from 'react-router-dom';
-import { api } from '../lib/api';
+import { useAppDispatch, useAppSelector } from '../store/hooks';
+import { fetchDashboard } from '../slices/dashboard/thunk';
+import { selectDashboard } from '../slices/dashboard/reducer';
 import { useAuth } from '../lib/auth';
 import { Icon } from '../components/ui/Icon';
 import { Bars, Card, COLORS, Donut, Meter, pctTone } from '../components/ui/Charts';
@@ -68,11 +69,14 @@ const QUICK = [
 export default function Dashboard() {
   const { me, can, organizations, activeOrganizationId } = useAuth();
   const org = organizations.find((o) => o.organizationId === activeOrganizationId);
-  const q = useQuery({
-    queryKey: ['dashboard'],
-    queryFn: () => api<any>('/dashboard'),
-    refetchInterval: 60_000,
-  });
+  const dispatch = useAppDispatch();
+  const q = useAppSelector(selectDashboard);
+  const load = useCallback(() => void dispatch(fetchDashboard()), [dispatch]);
+  useEffect(() => {
+    load();
+    const t = setInterval(load, 60_000);
+    return () => clearInterval(t);
+  }, [load]);
   const d = q.data;
   const [params] = useSearchParams();
   // An organization with a single hostel opens straight on that hostel's dashboard (?all=1 shows the organization view).
@@ -86,12 +90,8 @@ export default function Dashboard() {
       <PageHeader
         title="Dashboard"
         actions={
-          <button
-            className="btn-light btn-sm"
-            onClick={() => void q.refetch()}
-            disabled={q.isFetching}
-          >
-            {q.isFetching ? 'Refreshing…' : 'Refresh'}
+          <button className="btn-light btn-sm" onClick={load} disabled={q.status === 'loading'}>
+            {q.status === 'loading' ? 'Refreshing…' : 'Refresh'}
           </button>
         }
       />
@@ -121,10 +121,10 @@ export default function Dashboard() {
           </div>
         )}
       </div>
-      {q.isLoading ? (
+      {q.status === 'idle' || (q.status === 'loading' && !d) ? (
         <Skeleton rows={8} />
-      ) : q.isError ? (
-        <ErrorState error={q.error} retry={() => void q.refetch()} />
+      ) : q.status === 'error' ? (
+        <ErrorState error={q.error} retry={load} />
       ) : (
         d && (
           <>

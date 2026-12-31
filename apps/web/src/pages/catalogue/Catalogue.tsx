@@ -1,23 +1,23 @@
-import { useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Grid } from '../../components/ui/Grid';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { api } from '../../lib/api';
+import { useAppDispatch, useAppSelector } from '../../store/hooks';
+import {
+  deactivateCatalogueItem,
+  fetchCatalogueAll,
+  reorderCatalogue,
+  saveCatalogueItem,
+} from '../../slices/catalogue/thunk';
+import { selectCatalogueAll } from '../../slices/catalogue/reducer';
+import { firstLoad, useAction } from '../../slices/auth/ui';
+import { failureError } from '../../service/failure';
+import type { CatalogueKind } from '../../service/catalogue.service';
 import { useAuth } from '../../lib/auth';
 import { useToast } from '../../components/ui/Toast';
 import { Modal, Confirm } from '../../components/ui/Modal';
-import {
-  Badge,
-  Empty,
-  ErrorState,
-  Field,
-  PageHeader,
-  Skeleton,
-  errMsg,
-} from '../../components/ui/Common';
+import { Badge, Empty, ErrorState, Field, PageHeader, Skeleton } from '../../components/ui/Common';
 import { Icon, iconNames } from '../../components/ui/Icon';
 
-export type Kind = 'group' | 'module' | 'right';
-const PATH: Record<Kind, string> = { group: 'groups', module: 'modules', right: 'rights' };
+export type Kind = CatalogueKind;
 interface Right {
   id: string;
   organizationId: string | null;
@@ -60,15 +60,14 @@ interface Grp {
 export default function Catalogue({ initial = 'group' }: { initial?: Kind }) {
   const { can } = useAuth();
   const { toast } = useToast();
-  const qc = useQueryClient();
+  const dispatch = useAppDispatch();
   const [tab, setTab] = useState<Kind>(initial);
   const [gid, setGid] = useState('');
   const [mid, setMid] = useState('');
-  const q = useQuery({
-    queryKey: ['catalogue', 'all'],
-    queryFn: () => api<Grp[]>('/rbac/catalogue?includeInactive=true'),
-  });
-  const groups = q.data || [];
+  const q = useAppSelector(selectCatalogueAll);
+  const refresh = useCallback(() => void dispatch(fetchCatalogueAll()), [dispatch]);
+  useEffect(refresh, [refresh]);
+  const groups = q.data as Grp[];
   const modules = useMemo(
     () => groups.filter((g) => !gid || g.id === gid).flatMap((g) => g.modules),
     [groups, gid],
@@ -83,9 +82,6 @@ export default function Catalogue({ initial = 'group' }: { initial?: Kind }) {
   const [form, setForm] = useState<{ kind: Kind; row?: any } | null>(null);
   const [v, setV] = useState<Record<string, any>>({});
   const [del, setDel] = useState<{ kind: Kind; row: any } | null>(null);
-  const refresh = () => {
-    void qc.invalidateQueries({ queryKey: ['catalogue'] });
-  };
 
   const open = (kind: Kind, row?: any) => {
     setForm({ kind, row });
@@ -112,8 +108,12 @@ export default function Catalogue({ initial = 'group' }: { initial?: Kind }) {
           },
     );
   };
-  const save = useMutation({
-    mutationFn: () => {
+  const save = useAction();
+  const deact = useAction();
+  const reactivate = useAction();
+  const move = useAction();
+  const doSave = () => {
+    {
       const { kind, row } = form!;
       const strip = (o: Record<string, any>) =>
         Object.fromEntries(Object.entries(o).filter(([, x]) => x !== '' && x !== undefined));
@@ -124,7 +124,7 @@ export default function Catalogue({ initial = 'group' }: { initial?: Kind }) {
             : kind === 'module'
               ? { name: v.name, icon: v.icon, routePath: v.routePath, groupId: v.groupId }
               : { name: v.name };
-        return api(`/rbac/${PATH[kind]}/${row.id}`, { method: 'PATCH', body: strip(patch) });
+        return save.run(saveCatalogueItem({ kind, id: row.id, body: strip(patch) }), saved);
       }
       const body =
         kind === 'group'
@@ -138,48 +138,37 @@ export default function Catalogue({ initial = 'group' }: { initial?: Kind }) {
                 routePath: v.routePath,
               }
             : { moduleId: v.moduleId, action: v.action, name: v.name };
-      return api(`/rbac/${PATH[kind]}`, { body: strip(body) });
-    },
-    onSuccess: () => {
-      toast('success', 'Saved');
-      setForm(null);
-      refresh();
-    },
-    onError: (e) => toast('error', errMsg(e)),
-  });
-  const deact = useMutation({
-    mutationFn: () => api(`/rbac/${PATH[del!.kind]}/${del!.row.id}`, { method: 'DELETE' }),
-    onSuccess: () => {
-      toast('success', 'Deactivated');
-      setDel(null);
-      refresh();
-    },
-    onError: (e) => {
-      toast('error', errMsg(e));
-      setDel(null);
-    },
-  });
-  const reactivate = useMutation({
-    mutationFn: ({ kind, row }: { kind: Kind; row: any }) =>
-      api(`/rbac/${PATH[kind]}/${row.id}`, { method: 'PATCH', body: { isActive: true } }),
-    onSuccess: () => {
+      save.run(saveCatalogueItem({ kind, body: strip(body) }), saved);
+    }
+  };
+  const saved = () => {
+    toast('success', 'Saved');
+    setForm(null);
+    refresh();
+  };
+  const doDeact = () =>
+    deact.run(
+      deactivateCatalogueItem({ kind: del!.kind, id: del!.row.id }),
+      () => {
+        toast('success', 'Deactivated');
+        setDel(null);
+        refresh();
+      },
+      () => setDel(null),
+    );
+  const doReactivate = (kind: Kind, row: any) =>
+    reactivate.run(saveCatalogueItem({ kind, id: row.id, body: { isActive: true } }), () => {
       toast('success', 'Activated');
       refresh();
-    },
-    onError: (e) => toast('error', errMsg(e)),
-  });
-  const move = useMutation({
-    mutationFn: ({ kind, list, i, d }: { kind: Kind; list: any[]; i: number; d: number }) => {
-      const own = list.filter((x) => !x.isSystem).map((x) => x.id);
-      const a = own.indexOf(list[i].id);
-      const b = a + d;
-      if (b < 0 || b >= own.length) return Promise.resolve(null);
-      [own[a], own[b]] = [own[b], own[a]];
-      return api(`/rbac/${PATH[kind]}-order`, { method: 'PUT', body: { ids: own } });
-    },
-    onSuccess: refresh,
-    onError: (e) => toast('error', errMsg(e)),
-  });
+    });
+  const doMove = (kind: Kind, list: any[], i: number, d: number) => {
+    const own = list.filter((x) => !x.isSystem).map((x) => x.id);
+    const a = own.indexOf(list[i].id);
+    const b = a + d;
+    if (b < 0 || b >= own.length) return refresh();
+    [own[a], own[b]] = [own[b], own[a]];
+    move.run(reorderCatalogue({ kind, ids: own }), refresh);
+  };
   const perm = (kind: Kind, a: 'add' | 'edit' | 'delete') => can(`permission_${kind}.${a}`);
   const rowActions = (kind: Kind, row: any, list: any[], i: number) =>
     row.isSystem || row.organizationId === null ? (
@@ -191,14 +180,14 @@ export default function Catalogue({ initial = 'group' }: { initial?: Kind }) {
             <button
               className="btn-light btn-sm"
               aria-label="Move up"
-              onClick={() => move.mutate({ kind, list, i, d: -1 })}
+              onClick={() => doMove(kind, list, i, -1)}
             >
               <Icon name="up" size={13} />
             </button>
             <button
               className="btn-light btn-sm"
               aria-label="Move down"
-              onClick={() => move.mutate({ kind, list, i, d: 1 })}
+              onClick={() => doMove(kind, list, i, 1)}
             >
               <Icon name="down" size={13} />
             </button>
@@ -218,7 +207,7 @@ export default function Catalogue({ initial = 'group' }: { initial?: Kind }) {
               </button>
             )
           : perm(kind, 'edit') && (
-              <button className="btn-light btn-sm" onClick={() => reactivate.mutate({ kind, row })}>
+              <button className="btn-light btn-sm" onClick={() => doReactivate(kind, row)}>
                 Activate
               </button>
             )}
@@ -295,10 +284,10 @@ export default function Catalogue({ initial = 'group' }: { initial?: Kind }) {
             </select>
           )}
         </div>
-        {q.isLoading ? (
+        {firstLoad(q, q.data.length > 0) ? (
           <Skeleton />
-        ) : q.isError ? (
-          <ErrorState error={q.error} retry={() => void q.refetch()} />
+        ) : q.status === 'error' ? (
+          <ErrorState error={failureError(q.error)} retry={refresh} />
         ) : (
           <>
             {tab === 'group' &&
@@ -442,8 +431,8 @@ export default function Catalogue({ initial = 'group' }: { initial?: Kind }) {
             </button>
             <button
               className="btn-primary"
-              disabled={save.isPending || !v.name?.trim()}
-              onClick={() => save.mutate()}
+              disabled={save.pending || !v.name?.trim()}
+              onClick={doSave}
             >
               Save
             </button>
@@ -558,8 +547,8 @@ export default function Catalogue({ initial = 'group' }: { initial?: Kind }) {
         title={`Deactivate ${del?.kind}`}
         message={`Deactivate “${del?.row.name}”? It disappears from menus and role trees; existing history is kept.`}
         confirmText="Deactivate"
-        busy={deact.isPending}
-        onConfirm={() => deact.mutate()}
+        busy={deact.pending}
+        onConfirm={doDeact}
         onClose={() => setDel(null)}
       />
     </>

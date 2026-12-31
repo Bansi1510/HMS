@@ -1,7 +1,15 @@
-import { useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Grid } from '../../components/ui/Grid';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { api, qs } from '../../lib/api';
+import { useAppDispatch, useAppSelector } from '../../store/hooks';
+import { useAction } from '../../hooks/useAction';
+import {
+  collectDeposit,
+  fetchDeposit,
+  fetchDeposits,
+  forfeitDeposit,
+  refundDeposit,
+} from '../../slices/deposit/thunk';
+import { selectDeposit, selectDeposits } from '../../slices/deposit/reducer';
 import { useAuth } from '../../lib/auth';
 import { useToast } from '../../components/ui/Toast';
 import { Modal } from '../../components/ui/Modal';
@@ -36,30 +44,36 @@ function Entry({ act, onClose }: { act: NonNullable<Act>; onClose: () => void })
   const [mode, setMode] = useState('cash');
   const [ref, setRef] = useState('');
   const [reason, setReason] = useState('');
-  const go = useMutation({
-    mutationFn: () =>
+  const dispatch = useAppDispatch();
+  const go = useAction(
+    (): Promise<any> =>
       act.kind === 'collect'
-        ? api<any>('/deposits', {
-            body: {
+        ? dispatch(
+            collectDeposit({
               studentId: student.id,
               amount: Number(amount),
               mode,
               ...(ref ? { reference: ref } : {}),
-            },
-          })
-        : act.kind === 'refund'
-          ? api<any>(`/deposits/${act.dep.id}/refund`, {
-              body: { amount: Number(amount), mode, ...(ref ? { reference: ref } : {}) },
-            })
-          : api<any>(`/deposits/${act.dep.id}/forfeit`, {
-              body: { amount: Number(amount), reason },
             }),
-    onSuccess: (r) => {
-      toast('success', `Recorded — receipt ${r.receiptNo}`);
-      onClose();
+          ).unwrap()
+        : act.kind === 'refund'
+          ? dispatch(
+              refundDeposit({
+                id: act.dep.id,
+                body: { amount: Number(amount), mode, ...(ref ? { reference: ref } : {}) },
+              }),
+            ).unwrap()
+          : dispatch(
+              forfeitDeposit({ id: act.dep.id, body: { amount: Number(amount), reason } }),
+            ).unwrap(),
+    {
+      onSuccess: (r: any) => {
+        toast('success', `Recorded — receipt ${r.receiptNo}`);
+        onClose();
+      },
+      onError: (e) => toast('error', errMsg(e)),
     },
-    onError: (e) => toast('error', errMsg(e)),
-  });
+  );
   const title = {
     collect: 'Collect deposit',
     refund: 'Refund deposit',
@@ -144,7 +158,12 @@ function Entry({ act, onClose }: { act: NonNullable<Act>; onClose: () => void })
   );
 }
 function Ledger({ id, onClose }: { id: string; onClose: () => void }) {
-  const q = useQuery({ queryKey: ['deposit', id], queryFn: () => api<any>(`/deposits/${id}`) });
+  const dispatch = useAppDispatch();
+  const dq = useAppSelector(selectDeposit);
+  useEffect(() => {
+    void dispatch(fetchDeposit(id));
+  }, [dispatch, id]);
+  const q = { data: dq.data };
   return (
     <Modal
       open
@@ -157,7 +176,7 @@ function Ledger({ id, onClose }: { id: string; onClose: () => void }) {
         </button>
       }
     >
-      {q.isLoading || !q.data ? (
+      {!q.data ? (
         <Skeleton rows={4} />
       ) : (
         <>
@@ -209,24 +228,19 @@ function Ledger({ id, onClose }: { id: string; onClose: () => void }) {
 }
 export default function Deposits() {
   const { can } = useAuth();
-  const qc = useQueryClient();
+  const dispatch = useAppDispatch();
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState('');
   const [held, setHeld] = useState(true);
   const [act, setAct] = useState<Act>(null);
   const [view, setView] = useState<string | null>(null);
-  const q = useQuery({
-    queryKey: ['deposits', page, search, held],
-    queryFn: () =>
-      api<{ rows: any[]; meta: any }>(
-        `/deposits${qs({ page, limit: 10, q: search, held: held ? 'true' : '' })}`,
-      ),
-    placeholderData: (p) => p,
-  });
-  const done = () => {
-    void qc.invalidateQueries({ queryKey: ['deposits'] });
-    void qc.invalidateQueries({ queryKey: ['deposit'] });
-  };
+  const q = useAppSelector(selectDeposits);
+  const load = useCallback(
+    () => void dispatch(fetchDeposits({ page, limit: 10, q: search, held: held ? 'true' : '' })),
+    [dispatch, page, search, held],
+  );
+  useEffect(() => load(), [load]);
+  const done = load;
   return (
     <>
       <PageHeader
@@ -264,11 +278,11 @@ export default function Deposits() {
             Only with a balance
           </label>
         </div>
-        {q.isLoading ? (
+        {q.status === 'idle' || (q.status === 'loading' && !q.data.meta) ? (
           <Skeleton />
-        ) : q.isError ? (
-          <ErrorState error={q.error} retry={() => void q.refetch()} />
-        ) : !q.data?.rows.length ? (
+        ) : q.status === 'error' ? (
+          <ErrorState error={q.error} retry={load} />
+        ) : !q.data.rows.length ? (
           <Empty title="No deposits" />
         ) : (
           <>
@@ -343,9 +357,9 @@ export default function Deposits() {
               ]}
             />
             <Pagination
-              page={q.data.meta.page}
-              limit={q.data.meta.limit}
-              total={q.data.meta.total}
+              page={q.data.meta!.page}
+              limit={q.data.meta!.limit}
+              total={q.data.meta!.total}
               onPage={setPage}
             />
           </>

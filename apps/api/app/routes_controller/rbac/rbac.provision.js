@@ -58,8 +58,11 @@ const TEMPLATES = [
         'complaint',
         'security_incident',
         'mess_attendance',
+        'mess_menu',
+        'mess_subscription',
       ])(k) &&
         NOT_DELETE(k)) ||
+      (inMods(['mess_plan'])(k) && act(k) === 'view') ||
       k === 'dashboard.view',
   },
   {

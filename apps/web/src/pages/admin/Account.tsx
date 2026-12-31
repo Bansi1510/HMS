@@ -1,36 +1,32 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useEffect } from 'react';
 import { Grid } from '../../components/ui/Grid';
-import { api } from '../../lib/api';
+import { useAppDispatch, useAppSelector } from '../../store/hooks';
+import {
+  fetchLoginHistory,
+  fetchSessions,
+  killSession,
+  logoutAllDevices,
+} from '../../slices/account/thunk';
+import { selectLoginHistory, selectSessions } from '../../slices/account/reducer';
+import { firstLoad, useAction } from '../../slices/auth/ui';
+import { failureError } from '../../service/failure';
 import { useAuth } from '../../lib/auth';
 import { useToast } from '../../components/ui/Toast';
-import { Badge, Empty, ErrorState, PageHeader, Skeleton, errMsg } from '../../components/ui/Common';
+import { Badge, Empty, ErrorState, PageHeader, Skeleton } from '../../components/ui/Common';
 
 const when = (s: string) => new Date(s).toLocaleString();
 export default function Account() {
   const { logout } = useAuth();
   const { toast } = useToast();
-  const qc = useQueryClient();
-  const sessions = useQuery({
-    queryKey: ['sessions'],
-    queryFn: () => api<any[]>('/auth/sessions'),
-  });
-  const history = useQuery({
-    queryKey: ['login-history'],
-    queryFn: () => api<any[]>('/auth/login-history'),
-  });
-  const kill = useMutation({
-    mutationFn: (id: string) => api(`/auth/sessions/${id}`, { method: 'DELETE' }),
-    onSuccess: () => {
-      toast('success', 'Device signed out');
-      void qc.invalidateQueries({ queryKey: ['sessions'] });
-    },
-    onError: (e) => toast('error', errMsg(e)),
-  });
-  const all = useMutation({
-    mutationFn: () => api('/auth/logout-all', { method: 'POST', body: {} }),
-    onSuccess: () => void logout(),
-    onError: (e) => toast('error', errMsg(e)),
-  });
+  const dispatch = useAppDispatch();
+  const sessions = useAppSelector(selectSessions);
+  const history = useAppSelector(selectLoginHistory);
+  useEffect(() => {
+    void dispatch(fetchSessions());
+    void dispatch(fetchLoginHistory());
+  }, [dispatch]);
+  const kill = useAction();
+  const all = useAction();
   return (
     <>
       <PageHeader title="Sessions & Security" />
@@ -39,17 +35,17 @@ export default function Account() {
           <span className="font-medium text-heading">Signed-in devices</span>
           <button
             className="btn-danger btn-sm"
-            disabled={all.isPending}
-            onClick={() => all.mutate()}
+            disabled={all.pending}
+            onClick={() => all.run(logoutAllDevices(), () => void logout())}
           >
             Logout from all devices
           </button>
         </div>
-        {sessions.isLoading ? (
+        {firstLoad(sessions, sessions.data.length > 0) ? (
           <Skeleton rows={3} />
-        ) : sessions.isError ? (
-          <ErrorState error={sessions.error} />
-        ) : !sessions.data?.length ? (
+        ) : sessions.status === 'error' ? (
+          <ErrorState error={failureError(sessions.error)} />
+        ) : !sessions.data.length ? (
           <Empty />
         ) : (
           <Grid
@@ -77,7 +73,15 @@ export default function Account() {
                 width: 110,
                 render: (s: any) =>
                   !s.current ? (
-                    <button className="btn-light btn-sm" onClick={() => kill.mutate(s.id)}>
+                    <button
+                      className="btn-light btn-sm"
+                      onClick={() =>
+                        kill.run(killSession(s.id), () => {
+                          toast('success', 'Device signed out');
+                          void dispatch(fetchSessions());
+                        })
+                      }
+                    >
                       Sign out
                     </button>
                   ) : null,
@@ -88,9 +92,9 @@ export default function Account() {
       </div>
       <div className="card">
         <div className="border-b border-line p-3 font-medium text-heading">Login history</div>
-        {history.isLoading ? (
+        {firstLoad(history, history.data.length > 0) ? (
           <Skeleton rows={4} />
-        ) : !history.data?.length ? (
+        ) : !history.data.length ? (
           <Empty />
         ) : (
           <Grid

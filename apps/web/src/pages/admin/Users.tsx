@@ -1,7 +1,19 @@
-import { useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Grid } from '../../components/ui/Grid';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { api, qs } from '../../lib/api';
+import { useAppDispatch, useAppSelector } from '../../store/hooks';
+import {
+  assignMemberRole,
+  createMember,
+  fetchMemberRoles,
+  fetchMembers,
+  revokeMemberRole,
+  setMemberStatus,
+} from '../../slices/user/thunk';
+import { clearMemberRoles, selectMemberRoles, selectMembers } from '../../slices/user/reducer';
+import { fetchRoles } from '../../slices/role/thunk';
+import { selectRoles } from '../../slices/role/reducer';
+import { firstLoad, useAction } from '../../slices/auth/ui';
+import { failureError } from '../../service/failure';
 import { useAuth } from '../../lib/auth';
 import { useToast } from '../../components/ui/Toast';
 import { Modal } from '../../components/ui/Modal';
@@ -13,7 +25,6 @@ import {
   PageHeader,
   Pagination,
   Skeleton,
-  errMsg,
 } from '../../components/ui/Common';
 import { Icon } from '../../components/ui/Icon';
 
@@ -28,78 +39,74 @@ interface Member {
 export default function Users() {
   const { can } = useAuth();
   const { toast } = useToast();
-  const qc = useQueryClient();
+  const dispatch = useAppDispatch();
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState('');
-  const q = useQuery({
-    queryKey: ['members', page, search],
-    queryFn: () =>
-      api<{ rows: Member[]; meta: any }>(
-        `/organizations/members${qs({ page, limit: 10, q: search })}`,
-      ),
-    placeholderData: (p) => p,
-  });
-  const roles = useQuery({
-    queryKey: ['roles', false],
-    queryFn: () => api<any[]>('/rbac/roles'),
-    enabled: can('role.view'),
-  });
+  const q = useAppSelector(selectMembers);
+  const loadMembers = useCallback(
+    () => void dispatch(fetchMembers({ page, limit: 10, q: search })),
+    [dispatch, page, search],
+  );
+  useEffect(loadMembers, [loadMembers]);
+  const roleList = useAppSelector(selectRoles);
+  const canViewRoles = can('role.view');
+  useEffect(() => {
+    if (canViewRoles) void dispatch(fetchRoles(false));
+  }, [dispatch, canViewRoles]);
+  const roles = { data: canViewRoles ? roleList.data : undefined };
   const [add, setAdd] = useState(false);
   const [f, setF] = useState({ mobile: '', name: '', roleId: '' });
   const [target, setTarget] = useState<Member | null>(null);
   const [pick, setPick] = useState('');
-  const mine = useQuery({
-    queryKey: ['member-roles', target?.id],
-    queryFn: () => api<any[]>(`/rbac/members/${target!.id}/roles`),
-    enabled: !!target && can('user_role.view'),
-  });
-  const refresh = () => {
-    void qc.invalidateQueries({ queryKey: ['members'] });
-    void qc.invalidateQueries({ queryKey: ['member-roles'] });
+  const canViewMine = can('user_role.view');
+  const targetId = target?.id;
+  const mineState = useAppSelector(selectMemberRoles);
+  useEffect(() => {
+    dispatch(clearMemberRoles());
+    if (targetId && canViewMine) void dispatch(fetchMemberRoles(targetId));
+  }, [dispatch, targetId, canViewMine]);
+  const mine = {
+    isLoading: !!target && canViewMine && firstLoad(mineState, mineState.data.length > 0),
+    data: mineState.data,
   };
-  const create = useMutation({
-    mutationFn: () =>
-      api('/organizations/members', {
-        body: {
-          mobile: f.mobile,
-          ...(f.name ? { name: f.name } : {}),
-          ...(f.roleId ? { roleIds: [f.roleId] } : {}),
-        },
+  const refresh = () => {
+    loadMembers();
+    if (targetId && canViewMine) void dispatch(fetchMemberRoles(targetId));
+  };
+  const create = useAction();
+  const assign = useAction();
+  const revoke = useAction();
+  const setStatus = useAction();
+  const doCreate = () =>
+    create.run(
+      createMember({
+        mobile: f.mobile,
+        ...(f.name ? { name: f.name } : {}),
+        ...(f.roleId ? { roleIds: [f.roleId] } : {}),
       }),
-    onSuccess: () => {
-      toast('success', 'User added');
-      setAdd(false);
-      setF({ mobile: '', name: '', roleId: '' });
-      refresh();
-    },
-    onError: (e) => toast('error', errMsg(e)),
-  });
-  const assign = useMutation({
-    mutationFn: () => api(`/rbac/members/${target!.id}/roles`, { body: { roleId: pick } }),
-    onSuccess: () => {
+      () => {
+        toast('success', 'User added');
+        setAdd(false);
+        setF({ mobile: '', name: '', roleId: '' });
+        refresh();
+      },
+    );
+  const doAssign = () =>
+    assign.run(assignMemberRole({ memberId: target!.id, roleId: pick }), () => {
       toast('success', 'Role assigned');
       setPick('');
       refresh();
-    },
-    onError: (e) => toast('error', errMsg(e)),
-  });
-  const revoke = useMutation({
-    mutationFn: (id: string) => api(`/rbac/user-roles/${id}`, { method: 'DELETE' }),
-    onSuccess: () => {
+    });
+  const doRevoke = (id: string) =>
+    revoke.run(revokeMemberRole(id), () => {
       toast('success', 'Role removed');
       refresh();
-    },
-    onError: (e) => toast('error', errMsg(e)),
-  });
-  const setStatus = useMutation({
-    mutationFn: ({ id, status }: { id: string; status: string }) =>
-      api(`/organizations/members/${id}/status`, { method: 'PATCH', body: { status } }),
-    onSuccess: () => {
+    });
+  const doSetStatus = (id: string, status: string) =>
+    setStatus.run(setMemberStatus({ id, status }), () => {
       toast('success', 'Status updated');
       refresh();
-    },
-    onError: (e) => toast('error', errMsg(e)),
-  });
+    });
   return (
     <>
       <PageHeader
@@ -127,11 +134,11 @@ export default function Users() {
             }}
           />
         </div>
-        {q.isLoading ? (
+        {firstLoad(q, !!q.data.meta) ? (
           <Skeleton />
-        ) : q.isError ? (
-          <ErrorState error={q.error} retry={() => void q.refetch()} />
-        ) : !q.data?.rows.length ? (
+        ) : q.status === 'error' ? (
+          <ErrorState error={failureError(q.error)} retry={loadMembers} />
+        ) : !q.data.rows.length ? (
           <Empty title="No users found" />
         ) : (
           <>
@@ -195,10 +202,7 @@ export default function Users() {
                         <button
                           className="btn-light btn-sm"
                           onClick={() =>
-                            setStatus.mutate({
-                              id: m.id,
-                              status: m.status === 'active' ? 'suspended' : 'active',
-                            })
+                            doSetStatus(m.id, m.status === 'active' ? 'suspended' : 'active')
                           }
                         >
                           {m.status === 'active' ? 'Suspend' : 'Activate'}
@@ -210,9 +214,9 @@ export default function Users() {
               ]}
             />
             <Pagination
-              page={q.data.meta.page}
-              limit={q.data.meta.limit}
-              total={q.data.meta.total}
+              page={q.data.meta!.page}
+              limit={q.data.meta!.limit}
+              total={q.data.meta!.total}
               onPage={setPage}
             />
           </>
@@ -229,8 +233,8 @@ export default function Users() {
             </button>
             <button
               className="btn-primary"
-              disabled={create.isPending || f.mobile.trim().length < 10}
-              onClick={() => create.mutate()}
+              disabled={create.pending || f.mobile.trim().length < 10}
+              onClick={doCreate}
             >
               Add
             </button>
@@ -292,10 +296,7 @@ export default function Users() {
               <li key={r.id} className="flex items-center justify-between px-3 py-2">
                 <span>{r.role.name}</span>
                 {can('user_role.delete') && (
-                  <button
-                    className="btn-light btn-sm text-danger"
-                    onClick={() => revoke.mutate(r.id)}
-                  >
+                  <button className="btn-light btn-sm text-danger" onClick={() => doRevoke(r.id)}>
                     Remove
                   </button>
                 )}
@@ -318,11 +319,7 @@ export default function Users() {
                 </option>
               ))}
             </select>
-            <button
-              className="btn-primary"
-              disabled={!pick || assign.isPending}
-              onClick={() => assign.mutate()}
-            >
+            <button className="btn-primary" disabled={!pick || assign.pending} onClick={doAssign}>
               Assign
             </button>
           </div>

@@ -1,18 +1,26 @@
-import { useQuery } from '@tanstack/react-query';
+import { useEffect } from 'react';
 import { Grid } from '../../components/ui/Grid';
-import { api } from '../../lib/api';
+import { useAppDispatch, useAppSelector } from '../../store/hooks';
+import { fetchRbacAudit } from '../../slices/rbacAudit/thunk';
+import { selectRbacAudit } from '../../slices/rbacAudit/reducer';
+import { firstLoad } from '../../slices/auth/ui';
+import { failureError } from '../../service/failure';
 import { Badge, Empty, ErrorState, PageHeader, Skeleton } from '../../components/ui/Common';
 export default function RbacAudit() {
-  const q = useQuery({ queryKey: ['rbac-audit'], queryFn: () => api<any[]>('/rbac/audit') });
+  const dispatch = useAppDispatch();
+  const q = useAppSelector(selectRbacAudit);
+  useEffect(() => {
+    void dispatch(fetchRbacAudit());
+  }, [dispatch]);
   return (
     <>
       <PageHeader title="Access Audit Log" trail={['Administration']} />
       <div className="card">
-        {q.isLoading ? (
+        {firstLoad(q, q.data.length > 0) ? (
           <Skeleton />
-        ) : q.isError ? (
-          <ErrorState error={q.error} retry={() => void q.refetch()} />
-        ) : !q.data?.length ? (
+        ) : q.status === 'error' ? (
+          <ErrorState error={failureError(q.error)} retry={() => void dispatch(fetchRbacAudit())} />
+        ) : !q.data.length ? (
           <Empty />
         ) : (
           <Grid

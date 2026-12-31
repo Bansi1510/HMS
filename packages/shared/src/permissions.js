@@ -15,6 +15,11 @@ const DEFAULT_ACTIONS = [
   'cancel',
 ];
 const IMPLEMENTED_MODULES = new Set([
+  'mess_plan',
+  'mess_menu',
+  'mess_subscription',
+  'mess_attendance',
+  'visitor',
   'dashboard',
   'permission_group',
   'permission_module',

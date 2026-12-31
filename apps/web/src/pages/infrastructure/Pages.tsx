@@ -1,6 +1,13 @@
-import { useState } from 'react';
-import { useMutation, useQuery } from '@tanstack/react-query';
-import { api } from '../../lib/api';
+import { useEffect, useState } from 'react';
+import { useAppDispatch, useAppSelector } from '../../store/hooks';
+import { useAction } from '../../hooks/useAction';
+import {
+  bulkCreateRooms,
+  fetchHostel,
+  saveHostelFacilities,
+} from '../../slices/infrastructure/thunk';
+import { selectHostel } from '../../slices/infrastructure/reducer';
+import { updateResource } from '../../slices/resource/thunk';
 import { useAuth } from '../../lib/auth';
 import { useToast } from '../../components/ui/Toast';
 import { Modal } from '../../components/ui/Modal';
@@ -123,21 +130,23 @@ export function RoomTypes() {
 function HostelFacilities({ hostel, onClose }: { hostel: any; onClose: () => void }) {
   const { toast } = useToast();
   const fac = useOptions('/facilities?scope=hostel', (r) => r.name);
-  const cur = useQuery({
-    queryKey: ['hostel', hostel.id],
-    queryFn: () => api<any>(`/hostels/${hostel.id}`),
-  });
+  const dispatch = useAppDispatch();
+  const cur = useAppSelector(selectHostel);
+  useEffect(() => {
+    void dispatch(fetchHostel(hostel.id));
+  }, [dispatch, hostel.id]);
   const [sel, setSel] = useState<string[] | null>(null);
   const chosen = sel ?? cur.data?.facilities.map((f: any) => f.id) ?? [];
-  const save = useMutation({
-    mutationFn: () =>
-      api(`/hostels/${hostel.id}/facilities`, { method: 'PUT', body: { facilityIds: chosen } }),
-    onSuccess: () => {
-      toast('success', 'Facilities updated');
-      onClose();
+  const save = useAction(
+    () => dispatch(saveHostelFacilities({ id: hostel.id, facilityIds: chosen })).unwrap(),
+    {
+      onSuccess: () => {
+        toast('success', 'Facilities updated');
+        onClose();
+      },
+      onError: (e) => toast('error', errMsg(e)),
     },
-    onError: (e) => toast('error', errMsg(e)),
-  });
+  );
   return (
     <Modal
       open
@@ -154,7 +163,7 @@ function HostelFacilities({ hostel, onClose }: { hostel: any; onClose: () => voi
         </>
       }
     >
-      {cur.isLoading || fac.loading ? (
+      {cur.status === 'idle' || cur.status === 'loading' || fac.loading ? (
         <Spinner />
       ) : !fac.opts.length ? (
         <p className="text-muted">No facilities defined yet. Add some under Facilities first.</p>
@@ -373,6 +382,7 @@ export function Floors() {
 }
 
 function BulkRooms({ onClose }: { onClose: () => void }) {
+  const dispatch = useAppDispatch();
   const { toast } = useToast();
   const [v, setV] = useState<Record<string, any>>({
     floorId: '',
@@ -394,24 +404,28 @@ function BulkRooms({ onClose }: { onClose: () => void }) {
     required: true,
     remote: { path: '/room-types', label: (r) => `${r.name} (${r.capacity} beds)` },
   };
-  const go = useMutation({
-    mutationFn: () =>
-      api<any>('/rooms/bulk', {
-        body: clean({
-          floorId: v.floorId,
-          roomTypeId: v.roomTypeId,
-          prefix: v.prefix,
-          from: num(v.from),
-          to: num(v.to),
-          pad: num(v.pad),
-        }),
-      }),
-    onSuccess: (r) => {
-      toast('success', `${r.created} rooms created`);
-      onClose();
+  const go = useAction(
+    () =>
+      dispatch(
+        bulkCreateRooms(
+          clean({
+            floorId: v.floorId,
+            roomTypeId: v.roomTypeId,
+            prefix: v.prefix,
+            from: num(v.from),
+            to: num(v.to),
+            pad: num(v.pad),
+          }),
+        ),
+      ).unwrap(),
+    {
+      onSuccess: (r: any) => {
+        toast('success', `${r.created} rooms created`);
+        onClose();
+      },
+      onError: (e) => toast('error', errMsg(e)),
     },
-    onError: (e) => toast('error', errMsg(e)),
-  });
+  );
   const count = Math.max(0, Number(v.to) - Number(v.from) + 1);
   return (
     <Modal
@@ -581,14 +595,18 @@ export function Rooms() {
 export function Beds() {
   const { can } = useAuth();
   const { toast } = useToast();
-  const toggle = useMutation({
-    mutationFn: (b: any) =>
-      api(`/beds/${b.id}`, {
-        method: 'PATCH',
-        body: { status: b.status === 'maintenance' ? 'available' : 'maintenance' },
-      }),
-    onError: (e) => toast('error', errMsg(e)),
-  });
+  const dispatch = useAppDispatch();
+  const toggle = useAction(
+    (b: any) =>
+      dispatch(
+        updateResource({
+          path: '/beds',
+          id: b.id,
+          body: { status: b.status === 'maintenance' ? 'available' : 'maintenance' },
+        }),
+      ).unwrap(),
+    { onError: (e) => toast('error', errMsg(e)) },
+  );
   return (
     <Resource
       title="Beds"

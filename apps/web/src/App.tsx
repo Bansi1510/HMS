@@ -1,6 +1,7 @@
 import { lazy, Suspense } from 'react';
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { Provider } from 'react-redux';
+import { store } from './store';
 import { AuthProvider, useAuth } from './lib/auth';
 import { ThemeProvider } from './lib/theme';
 import { ToastProvider } from './components/ui/Toast';
@@ -53,13 +54,14 @@ const FeeInvoices = lazy(() => import('./pages/finance/Invoices'));
 const FeePayments = lazy(() => import('./pages/finance/Payments'));
 const Attendance = lazy(() => import('./pages/attendance/Attendance'));
 const Leaves = lazy(() => import('./pages/attendance/Leaves'));
+const MessPlans = lazy(() => import('./pages/mess/MessPlans'));
+const MessMenu = lazy(() => import('./pages/mess/MessMenu'));
+const MessSubscriptions = lazy(() => import('./pages/mess/MessSubscriptions'));
+const MessAttendance = lazy(() => import('./pages/mess/MessAttendance'));
+const Visitors = lazy(() => import('./pages/visitors/Visitors'));
 const HostelDashboard = lazy(() => import('./pages/HostelDashboard'));
 const MoneyLedger = lazy(() => import('./pages/finance/Ledger'));
 const RbacAudit = lazy(() => import('./pages/admin/RbacAudit'));
-
-const qc = new QueryClient({
-  defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: false, staleTime: 30_000 } },
-});
 
 /** Route guard. The API is the real gatekeeper; this just avoids rendering screens the user can't use. */
 function Guard({ perm, children }: { perm: string; children: JSX.Element }) {
@@ -392,6 +394,46 @@ function Routing() {
               </Guard>
             }
           />
+          <Route
+            path="mess/plans"
+            element={
+              <Guard perm="mess_plan.view">
+                <MessPlans />
+              </Guard>
+            }
+          />
+          <Route
+            path="mess/menus"
+            element={
+              <Guard perm="mess_menu.view">
+                <MessMenu />
+              </Guard>
+            }
+          />
+          <Route
+            path="mess/subscriptions"
+            element={
+              <Guard perm="mess_subscription.view">
+                <MessSubscriptions />
+              </Guard>
+            }
+          />
+          <Route
+            path="mess/attendance"
+            element={
+              <Guard perm="mess_attendance.view">
+                <MessAttendance />
+              </Guard>
+            }
+          />
+          <Route
+            path="visitors"
+            element={
+              <Guard perm="visitor.view">
+                <Visitors />
+              </Guard>
+            }
+          />
           <Route path="hostel-dashboard/:id" element={<HostelDashboard />} />
           <Route
             path="finance/ledger"
@@ -432,7 +474,7 @@ function Realm() {
 }
 export default function App() {
   return (
-    <QueryClientProvider client={qc}>
+    <Provider store={store}>
       <ThemeProvider>
         <ToastProvider>
           <BrowserRouter>
@@ -440,6 +482,6 @@ export default function App() {
           </BrowserRouter>
         </ToastProvider>
       </ThemeProvider>
-    </QueryClientProvider>
+    </Provider>
   );
 }

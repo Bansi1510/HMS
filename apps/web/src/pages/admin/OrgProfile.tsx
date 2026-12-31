@@ -1,38 +1,40 @@
 import { useEffect, useState } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { api } from '../../lib/api';
+import { useAppDispatch, useAppSelector } from '../../store/hooks';
+import { fetchOrgProfile, saveOrgProfile } from '../../slices/orgProfile/thunk';
+import { selectOrgProfile } from '../../slices/orgProfile/reducer';
+import { firstLoad, useAction } from '../../slices/auth/ui';
+import { failureError } from '../../service/failure';
 import { useAuth } from '../../lib/auth';
 import { useToast } from '../../components/ui/Toast';
-import { ErrorState, Field, PageHeader, Skeleton, errMsg } from '../../components/ui/Common';
+import { ErrorState, Field, PageHeader, Skeleton } from '../../components/ui/Common';
 
 export default function OrgProfile() {
   const { can } = useAuth();
   const { toast } = useToast();
-  const qc = useQueryClient();
-  const q = useQuery({
-    queryKey: ['org-profile'],
-    queryFn: () => api<any>('/organizations/current'),
-  });
+  const dispatch = useAppDispatch();
+  const q = useAppSelector(selectOrgProfile);
+  useEffect(() => {
+    void dispatch(fetchOrgProfile());
+  }, [dispatch]);
   const [v, setV] = useState<any>({});
   useEffect(() => {
     if (q.data) setV(q.data);
   }, [q.data]);
-  const save = useMutation({
-    mutationFn: () =>
-      api('/organizations/current', {
-        method: 'PATCH',
-        body: Object.fromEntries(
+  const save = useAction();
+  const doSave = () =>
+    save.run(
+      saveOrgProfile(
+        Object.fromEntries(
           ['name', 'email', 'phone', 'address', 'city', 'state', 'pincode']
             .map((k) => [k, v[k] || null])
             .filter(([k, x]) => (k === 'name' ? !!x : true)),
         ),
-      }),
-    onSuccess: () => {
-      toast('success', 'Organization updated');
-      void qc.invalidateQueries({ queryKey: ['org-profile'] });
-    },
-    onError: (e) => toast('error', errMsg(e)),
-  });
+      ),
+      () => {
+        toast('success', 'Organization updated');
+        void dispatch(fetchOrgProfile());
+      },
+    );
   const edit = can('organization.edit');
   const f = (k: string) => ({
     value: v[k] ?? '',
@@ -43,15 +45,15 @@ export default function OrgProfile() {
     <>
       <PageHeader title="Organization Profile" trail={['Administration']} />
       <div className="card max-w-3xl p-5">
-        {q.isLoading ? (
+        {firstLoad(q, !!q.data) ? (
           <Skeleton />
-        ) : q.isError ? (
-          <ErrorState error={q.error} />
+        ) : q.status === 'error' ? (
+          <ErrorState error={failureError(q.error)} />
         ) : (
           <form
             onSubmit={(e) => {
               e.preventDefault();
-              save.mutate();
+              doSave();
             }}
           >
             <div className="grid gap-x-4 sm:grid-cols-2">
@@ -81,8 +83,8 @@ export default function OrgProfile() {
               Slug: {v.slug} · Timezone: {v.timezone} · Currency: {v.currency}
             </div>
             {edit && (
-              <button className="btn-primary mt-4" disabled={save.isPending || !v.name}>
-                {save.isPending ? 'Saving…' : 'Save changes'}
+              <button className="btn-primary mt-4" disabled={save.pending || !v.name}>
+                {save.pending ? 'Saving…' : 'Save changes'}
               </button>
             )}
           </form>

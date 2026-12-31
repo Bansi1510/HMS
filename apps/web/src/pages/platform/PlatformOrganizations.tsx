@@ -1,8 +1,17 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Grid } from '../../components/ui/Grid';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { papi } from '../../lib/platformApi';
-import { qs } from '../../lib/api';
+import { useAppDispatch, useAppSelector } from '../../store/hooks';
+import {
+  changePlatformOrganization,
+  fetchPlatformOrganization,
+  fetchPlatformOrganizations,
+} from '../../slices/platformOrganization/thunk';
+import {
+  resetPlatformOrganizationDetail,
+  selectPlatformOrganization,
+  selectPlatformOrganizations,
+} from '../../slices/platformOrganization/reducer';
+import { asQuery } from '../../service/platformQuery';
 import { usePlatform } from './PlatformApp';
 import { EnterOrganization } from './EnterOrganization';
 import { useToast } from '../../components/ui/Toast';
@@ -24,34 +33,44 @@ const tone = (s: string) =>
 export default function PlatformOrganizations() {
   const { admin } = usePlatform();
   const { toast } = useToast();
-  const qc = useQueryClient();
+  const dispatch = useAppDispatch();
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState('');
   const [status, setStatus] = useState('');
-  const q = useQuery({
-    queryKey: ['p-orgs', page, search, status],
-    queryFn: () => papi<any>(`/organizations${qs({ page, limit: 10, q: search, status })}`),
-    placeholderData: (p) => p,
-  });
+  const loadList = () =>
+    void dispatch(fetchPlatformOrganizations({ page, limit: 10, q: search, status }));
+  useEffect(loadList, [dispatch, page, search, status]);
+  const q = asQuery(useAppSelector(selectPlatformOrganizations), loadList, true);
   const [sel, setSel] = useState<string | null>(null);
   const [act, setAct] = useState<{ id: string; to: 'suspend' | 'activate' } | null>(null);
   const [reason, setReason] = useState('');
-  const detail = useQuery({
-    queryKey: ['p-org', sel],
-    queryFn: () => papi<any>(`/organizations/${sel}`),
-    enabled: !!sel,
-  });
-  const change = useMutation({
-    mutationFn: () => papi(`/organizations/${act!.id}/${act!.to}`, { body: { reason } }),
-    onSuccess: () => {
-      toast('success', `Organization ${act!.to === 'suspend' ? 'suspended' : 'activated'}`);
-      setAct(null);
-      setReason('');
-      void qc.invalidateQueries({ queryKey: ['p-orgs'] });
-      void qc.invalidateQueries({ queryKey: ['p-org'] });
+  const loadDetail = () => {
+    if (sel) void dispatch(fetchPlatformOrganization(sel));
+  };
+  useEffect(() => {
+    if (sel) void dispatch(fetchPlatformOrganization(sel));
+    else dispatch(resetPlatformOrganizationDetail());
+  }, [dispatch, sel]);
+  const detail = asQuery(useAppSelector(selectPlatformOrganization), loadDetail, true);
+  const [pending, setPending] = useState(false);
+  const change = {
+    isPending: pending,
+    mutate: () => {
+      if (!act) return;
+      setPending(true);
+      dispatch(changePlatformOrganization({ id: act.id, to: act.to, reason }))
+        .unwrap()
+        .then(() => {
+          toast('success', `Organization ${act.to === 'suspend' ? 'suspended' : 'activated'}`);
+          setAct(null);
+          setReason('');
+          loadList();
+          loadDetail();
+        })
+        .catch((e) => toast('error', errMsg(e)))
+        .finally(() => setPending(false));
     },
-    onError: (e) => toast('error', errMsg(e)),
-  });
+  };
   return (
     <>
       <PageHeader title="Organizations" />

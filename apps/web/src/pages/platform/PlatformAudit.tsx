@@ -1,12 +1,15 @@
-import { useQuery } from '@tanstack/react-query';
+import { useEffect } from 'react';
 import { Grid } from '../../components/ui/Grid';
-import { papi } from '../../lib/platformApi';
+import { useAppDispatch, useAppSelector } from '../../store/hooks';
+import { fetchPlatformAudit } from '../../slices/platformAudit/thunk';
+import { selectPlatformAudit } from '../../slices/platformAudit/reducer';
+import { asQuery } from '../../service/platformQuery';
 import { Badge, Empty, ErrorState, PageHeader, Skeleton } from '../../components/ui/Common';
 export default function PlatformAudit() {
-  const q = useQuery({
-    queryKey: ['p-audit'],
-    queryFn: () => papi<any[]>('/audit-logs?limit=100'),
-  });
+  const dispatch = useAppDispatch();
+  const load = () => void dispatch(fetchPlatformAudit());
+  useEffect(load, [dispatch]);
+  const q = asQuery(useAppSelector(selectPlatformAudit), load);
   return (
     <>
       <PageHeader title="Platform Audit Log" />

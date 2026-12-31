@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { api } from '../../lib/api';
+import { useAppDispatch } from '../../store/hooks';
+import { createOrganization } from '../../slices/auth/thunk';
 import { useAuth } from '../../lib/auth';
 import { Field, Spinner, errMsg } from '../../components/ui/Common';
 import { Icon } from '../../components/ui/Icon';
@@ -8,6 +9,7 @@ import { Icon } from '../../components/ui/Icon';
 export default function NewOrganization({ standalone }: { standalone?: boolean }) {
   const { completeLogin, logout, organizations, switchOrganization } = useAuth();
   const nav = useNavigate();
+  const dispatch = useAppDispatch();
   const [f, setF] = useState({ name: '', city: '', state: '', phone: '' });
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
@@ -16,7 +18,7 @@ export default function NewOrganization({ standalone }: { standalone?: boolean }
     setErr('');
     try {
       const body = Object.fromEntries(Object.entries(f).filter(([, v]) => v.trim()));
-      const r = await api<any>('/organizations', { body });
+      const r = await dispatch(createOrganization(body)).unwrap();
       await completeLogin({ ...r, activeOrganizationId: r.organization.id });
       nav('/');
     } catch (e) {

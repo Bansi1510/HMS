@@ -1,7 +1,13 @@
-import { useState } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useCallback, useEffect, useState } from 'react';
 import { Grid } from '../../components/ui/Grid';
-import { api, qs } from '../../lib/api';
+import { useAppDispatch, useAppSelector } from '../../store/hooks';
+import {
+  createInvoice,
+  fetchInvoice,
+  fetchInvoices,
+  generateInvoices,
+} from '../../slices/invoice/thunk';
+import { selectInvoice, selectInvoices } from '../../slices/invoice/reducer';
 import { useAuth } from '../../lib/auth';
 import { useToast } from '../../components/ui/Toast';
 import { Modal } from '../../components/ui/Modal';
@@ -16,7 +22,7 @@ import {
   Spinner,
   errMsg,
 } from '../../components/ui/Common';
-import { useOptions } from '../infrastructure/Resource';
+import { useOptions } from '../../hooks/useOptions';
 import { NoteAction, StudentPicker, day, inr, tone } from './shared';
 import { CollectModal } from './Payments';
 
@@ -29,18 +35,23 @@ function Generate({ onClose, onDone }: { onClose: () => void; onDone: () => void
   const [hostelId, setHostelId] = useState('');
   const [period, setPeriod] = useState(thisMonth());
   const [dueDate, setDueDate] = useState(plusDays(10));
-  const go = useMutation({
-    mutationFn: () => api<any>('/fees/invoices/generate', { body: { hostelId, period, dueDate } }),
-    onSuccess: (r) => {
-      toast(
-        'success',
-        `${r.created} invoice(s) created, ${r.skipped} skipped — billed ${inr(r.billed)}`,
-      );
-      onDone();
-      onClose();
-    },
-    onError: (e) => toast('error', errMsg(e)),
-  });
+  const dispatch = useAppDispatch();
+  const [busy, setBusy] = useState(false);
+  const go = () => {
+    setBusy(true);
+    dispatch(generateInvoices({ hostelId, period, dueDate }))
+      .unwrap()
+      .then((r: any) => {
+        toast(
+          'success',
+          `${r.created} invoice(s) created, ${r.skipped} skipped — billed ${inr(r.billed)}`,
+        );
+        onDone();
+        onClose();
+      })
+      .catch((e) => toast('error', errMsg(e)))
+      .finally(() => setBusy(false));
+  };
   return (
     <Modal
       open
@@ -51,12 +62,8 @@ function Generate({ onClose, onDone }: { onClose: () => void; onDone: () => void
           <button className="btn-light" onClick={onClose}>
             Close
           </button>
-          <button
-            className="btn-primary"
-            disabled={go.isPending || !hostelId || !period}
-            onClick={() => go.mutate()}
-          >
-            {go.isPending ? <Spinner /> : 'Generate'}
+          <button className="btn-primary" disabled={busy || !hostelId || !period} onClick={go}>
+            {busy ? <Spinner /> : 'Generate'}
           </button>
         </>
       }
@@ -106,27 +113,31 @@ function Create({ onClose, onDone }: { onClose: () => void; onDone: () => void }
   const [lines, setLines] = useState([{ categoryId: '', description: '', amount: '' }]);
   const set = (i: number, k: string, v: string) =>
     setLines(lines.map((l, j) => (j === i ? { ...l, [k]: v } : l)));
-  const go = useMutation({
-    mutationFn: () =>
-      api('/fees/invoices', {
-        body: {
-          studentId: student.id,
-          dueDate,
-          includeOpenFines: fines,
-          lines: lines.map((l) => ({
-            ...(l.categoryId ? { categoryId: l.categoryId } : {}),
-            description: l.description,
-            amount: Number(l.amount),
-          })),
-        },
+  const dispatch = useAppDispatch();
+  const [busy, setBusy] = useState(false);
+  const go = () => {
+    setBusy(true);
+    dispatch(
+      createInvoice({
+        studentId: student.id,
+        dueDate,
+        includeOpenFines: fines,
+        lines: lines.map((l) => ({
+          ...(l.categoryId ? { categoryId: l.categoryId } : {}),
+          description: l.description,
+          amount: Number(l.amount),
+        })),
       }),
-    onSuccess: () => {
-      toast('success', 'Invoice issued');
-      onDone();
-      onClose();
-    },
-    onError: (e) => toast('error', errMsg(e)),
-  });
+    )
+      .unwrap()
+      .then(() => {
+        toast('success', 'Invoice issued');
+        onDone();
+        onClose();
+      })
+      .catch((e) => toast('error', errMsg(e)))
+      .finally(() => setBusy(false));
+  };
   const bad =
     !student ||
     !dueDate ||
@@ -142,12 +153,8 @@ function Create({ onClose, onDone }: { onClose: () => void; onDone: () => void }
           <button className="btn-light" onClick={onClose}>
             Close
           </button>
-          <button
-            className="btn-primary"
-            disabled={go.isPending || bad}
-            onClick={() => go.mutate()}
-          >
-            {go.isPending ? <Spinner /> : 'Issue invoice'}
+          <button className="btn-primary" disabled={busy || bad} onClick={go}>
+            {busy ? <Spinner /> : 'Issue invoice'}
           </button>
         </>
       }
@@ -222,11 +229,12 @@ function Create({ onClose, onDone }: { onClose: () => void; onDone: () => void }
 }
 
 function Detail({ id, onClose }: { id: string; onClose: () => void }) {
-  const q = useQuery({
-    queryKey: ['fee-invoice', id],
-    queryFn: () => api<any>(`/fees/invoices/${id}`),
-  });
-  const i = q.data;
+  const dispatch = useAppDispatch();
+  const q = useAppSelector(selectInvoice);
+  useEffect(() => {
+    void dispatch(fetchInvoice(id));
+  }, [dispatch, id]);
+  const i = q.data?.id === id ? q.data : null;
   return (
     <Modal
       open
@@ -244,7 +252,7 @@ function Detail({ id, onClose }: { id: string; onClose: () => void }) {
         </>
       }
     >
-      {q.isLoading || !i ? (
+      {!i ? (
         <Skeleton rows={4} />
       ) : (
         <>
@@ -304,7 +312,7 @@ function Detail({ id, onClose }: { id: string; onClose: () => void }) {
 
 export default function Invoices() {
   const { can } = useAuth();
-  const qc = useQueryClient();
+  const dispatch = useAppDispatch();
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState('');
   const [status, setStatus] = useState('');
@@ -312,18 +320,16 @@ export default function Invoices() {
   const [modal, setModal] = useState<'gen' | 'new' | null>(null);
   const [view, setView] = useState<string | null>(null);
   const [pay, setPay] = useState<any>(null);
-  const q = useQuery({
-    queryKey: ['fee-invoices', page, search, status, overdue],
-    queryFn: () =>
-      api<{ rows: any[]; meta: any }>(
-        `/fees/invoices${qs({ page, limit: 10, q: search, status, overdue: overdue ? 'true' : '' })}`,
+  const list = useAppSelector(selectInvoices);
+  const load = useCallback(
+    () =>
+      void dispatch(
+        fetchInvoices({ page, limit: 10, q: search, status, overdue: overdue ? 'true' : '' }),
       ),
-    placeholderData: (x) => x,
-  });
-  const refresh = () => {
-    void qc.invalidateQueries({ queryKey: ['fee-invoices'] });
-    void qc.invalidateQueries({ queryKey: ['fee-invoice'] });
-  };
+    [dispatch, page, search, status, overdue],
+  );
+  useEffect(load, [load]);
+  const refresh = load;
   return (
     <>
       <PageHeader
@@ -382,11 +388,11 @@ export default function Invoices() {
             Overdue only
           </label>
         </div>
-        {q.isLoading ? (
+        {list.status === 'loading' && !list.data.rows.length ? (
           <Skeleton />
-        ) : q.isError ? (
-          <ErrorState error={q.error} retry={() => void q.refetch()} />
-        ) : !q.data?.rows.length ? (
+        ) : list.status === 'error' ? (
+          <ErrorState error={list.error} retry={load} />
+        ) : !list.data.rows.length ? (
           <Empty
             title="No invoices found"
             hint="Use “Generate monthly” to bill a hostel for a month."
@@ -395,7 +401,7 @@ export default function Invoices() {
           <>
             <Grid
               label="Fee invoices"
-              rows={q.data.rows}
+              rows={list.data.rows}
               columns={[
                 {
                   key: 'invoice_no',
@@ -468,9 +474,9 @@ export default function Invoices() {
               ]}
             />
             <Pagination
-              page={q.data.meta.page}
-              limit={q.data.meta.limit}
-              total={q.data.meta.total}
+              page={list.data.meta!.page}
+              limit={list.data.meta!.limit}
+              total={list.data.meta!.total}
               onPage={setPage}
             />
           </>

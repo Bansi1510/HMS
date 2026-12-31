@@ -1,7 +1,10 @@
-import { useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Grid } from '../../components/ui/Grid';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { api, qs } from '../../lib/api';
+import { useAppDispatch, useAppSelector } from '../../store/hooks';
+import { deleteBranch, fetchBranches, saveBranch } from '../../slices/branch/thunk';
+import { selectBranches } from '../../slices/branch/reducer';
+import { firstLoad, useAction } from '../../slices/auth/ui';
+import { failureError } from '../../service/failure';
 import { useAuth } from '../../lib/auth';
 import { useToast } from '../../components/ui/Toast';
 import { Modal, Confirm } from '../../components/ui/Modal';
@@ -13,7 +16,6 @@ import {
   PageHeader,
   Pagination,
   Skeleton,
-  errMsg,
 } from '../../components/ui/Common';
 import { Icon } from '../../components/ui/Icon';
 
@@ -42,23 +44,19 @@ const blank = {
 export default function Branches() {
   const { can } = useAuth();
   const { toast } = useToast();
-  const qc = useQueryClient();
+  const dispatch = useAppDispatch();
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState('');
-  const q = useQuery({
-    queryKey: ['branches', page, search],
-    queryFn: () =>
-      api<{ rows: Branch[]; meta: any }>(
-        `/organizations/branches${qs({ page, limit: 10, q: search })}`,
-      ),
-    placeholderData: (p) => p,
-  });
+  const q = useAppSelector(selectBranches);
+  const load = useCallback(
+    () => void dispatch(fetchBranches({ page, limit: 10, q: search })),
+    [dispatch, page, search],
+  );
+  useEffect(load, [load]);
   const [form, setForm] = useState<Branch | 'new' | null>(null);
   const [v, setV] = useState<any>(blank);
   const [del, setDel] = useState<Branch | null>(null);
-  const done = () => {
-    void qc.invalidateQueries({ queryKey: ['branches'] });
-  };
+  const done = load;
   const open = (b: Branch | 'new') => {
     setForm(b);
     setV(
@@ -67,8 +65,10 @@ export default function Branches() {
         : { ...blank, ...Object.fromEntries(Object.entries(b).map(([k, x]) => [k, x ?? ''])) },
     );
   };
-  const save = useMutation({
-    mutationFn: () => {
+  const save = useAction();
+  const remove = useAction();
+  const doSave = () => {
+    {
       const body = Object.fromEntries(
         Object.entries({
           code: v.code,
@@ -81,29 +81,23 @@ export default function Branches() {
           pincode: v.pincode,
         }).filter(([, x]) => x !== '' && x !== undefined),
       );
-      return form === 'new'
-        ? api('/organizations/branches', { body })
-        : api(`/organizations/branches/${(form as Branch).id}`, { method: 'PATCH', body });
-    },
-    onSuccess: () => {
-      toast('success', 'Branch saved');
-      setForm(null);
-      done();
-    },
-    onError: (e) => toast('error', errMsg(e)),
-  });
-  const remove = useMutation({
-    mutationFn: () => api(`/organizations/branches/${del!.id}`, { method: 'DELETE' }),
-    onSuccess: () => {
-      toast('success', 'Branch deleted');
-      setDel(null);
-      done();
-    },
-    onError: (e) => {
-      toast('error', errMsg(e));
-      setDel(null);
-    },
-  });
+      save.run(saveBranch({ id: form === 'new' ? undefined : (form as Branch).id, body }), () => {
+        toast('success', 'Branch saved');
+        setForm(null);
+        done();
+      });
+    }
+  };
+  const doRemove = () =>
+    remove.run(
+      deleteBranch(del!.id),
+      () => {
+        toast('success', 'Branch deleted');
+        setDel(null);
+        done();
+      },
+      () => setDel(null),
+    );
   const f = (k: string) => ({
     value: v[k],
     onChange: (e: React.ChangeEvent<HTMLInputElement>) => setV({ ...v, [k]: e.target.value }),
@@ -135,11 +129,11 @@ export default function Branches() {
             }}
           />
         </div>
-        {q.isLoading ? (
+        {firstLoad(q, !!q.data.meta) ? (
           <Skeleton />
-        ) : q.isError ? (
-          <ErrorState error={q.error} retry={() => void q.refetch()} />
-        ) : !q.data?.rows.length ? (
+        ) : q.status === 'error' ? (
+          <ErrorState error={failureError(q.error)} retry={load} />
+        ) : !q.data.rows.length ? (
           <Empty title="No branches found" />
         ) : (
           <>
@@ -197,9 +191,9 @@ export default function Branches() {
               ]}
             />
             <Pagination
-              page={q.data.meta.page}
-              limit={q.data.meta.limit}
-              total={q.data.meta.total}
+              page={q.data.meta!.page}
+              limit={q.data.meta!.limit}
+              total={q.data.meta!.total}
               onPage={setPage}
             />
           </>
@@ -216,8 +210,8 @@ export default function Branches() {
             </button>
             <button
               className="btn-primary"
-              disabled={save.isPending || !v.code.trim() || !v.name.trim()}
-              onClick={() => save.mutate()}
+              disabled={save.pending || !v.code.trim() || !v.name.trim()}
+              onClick={doSave}
             >
               Save
             </button>
@@ -257,8 +251,8 @@ export default function Branches() {
         title="Delete branch"
         message={`Delete branch “${del?.name}”? An organization must keep at least one branch.`}
         confirmText="Delete"
-        busy={remove.isPending}
-        onConfirm={() => remove.mutate()}
+        busy={remove.pending}
+        onConfirm={doRemove}
         onClose={() => setDel(null)}
       />
     </>

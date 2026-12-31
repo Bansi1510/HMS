@@ -1,7 +1,9 @@
-import { useState } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useCallback, useEffect, useState } from 'react';
 import { Grid } from '../../components/ui/Grid';
-import { api, qs } from '../../lib/api';
+import { useAppDispatch, useAppSelector } from '../../store/hooks';
+import { createFine, fetchFines } from '../../slices/fine/thunk';
+import { selectFines } from '../../slices/fine/reducer';
+import { approveExpense } from '../../slices/expense/thunk';
 import { useAuth } from '../../lib/auth';
 import { useToast } from '../../components/ui/Toast';
 import { Modal } from '../../components/ui/Modal';
@@ -157,6 +159,7 @@ export function FeeStructures() {
 export function Expenses() {
   const { can } = useAuth();
   const { toast } = useToast();
+  const dispatch = useAppDispatch();
   return (
     <Resource
       title="Expenses"
@@ -247,7 +250,8 @@ export function Expenses() {
               <button
                 className="btn-light btn-sm text-success"
                 onClick={() =>
-                  api(`/expenses/${r.id}/approve`, { body: {} })
+                  dispatch(approveExpense(r.id))
+                    .unwrap()
                     .then(() => {
                       toast('success', 'Approved');
                       refresh();
@@ -278,7 +282,7 @@ export function Expenses() {
 export function Fines() {
   const { can } = useAuth();
   const { toast } = useToast();
-  const qc = useQueryClient();
+  const dispatch = useAppDispatch();
   const [page, setPage] = useState(1);
   const [status, setStatus] = useState('');
   const [search, setSearch] = useState('');
@@ -286,26 +290,29 @@ export function Fines() {
   const [student, setStudent] = useState<any>(null);
   const [amount, setAmount] = useState('');
   const [reason, setReason] = useState('');
-  const q = useQuery({
-    queryKey: ['fines', page, status, search],
-    queryFn: () =>
-      api<{ rows: any[]; meta: any }>(`/fees/fines${qs({ page, limit: 10, status, q: search })}`),
-    placeholderData: (x) => x,
-  });
-  const refresh = () => void qc.invalidateQueries({ queryKey: ['fines'] });
-  const add = useMutation({
-    mutationFn: () =>
-      api('/fees/fines', { body: { studentId: student.id, amount: Number(amount), reason } }),
-    onSuccess: () => {
-      toast('success', 'Fine recorded — it is billed on the student’s next invoice');
-      setAdding(false);
-      setStudent(null);
-      setAmount('');
-      setReason('');
-      refresh();
-    },
-    onError: (e) => toast('error', errMsg(e)),
-  });
+  const list = useAppSelector(selectFines);
+  const load = useCallback(
+    () => void dispatch(fetchFines({ page, limit: 10, status, q: search })),
+    [dispatch, page, status, search],
+  );
+  useEffect(load, [load]);
+  const refresh = load;
+  const [saving, setSaving] = useState(false);
+  const add = () => {
+    setSaving(true);
+    dispatch(createFine({ studentId: student.id, amount: Number(amount), reason }))
+      .unwrap()
+      .then(() => {
+        toast('success', 'Fine recorded — it is billed on the student’s next invoice');
+        setAdding(false);
+        setStudent(null);
+        setAmount('');
+        setReason('');
+        refresh();
+      })
+      .catch((e) => toast('error', errMsg(e)))
+      .finally(() => setSaving(false));
+  };
   return (
     <>
       <PageHeader
@@ -346,17 +353,17 @@ export function Fines() {
             <option value="waived">Waived</option>
           </select>
         </div>
-        {q.isLoading ? (
+        {list.status === 'loading' && !list.data.rows.length ? (
           <Skeleton />
-        ) : q.isError ? (
-          <ErrorState error={q.error} retry={() => void q.refetch()} />
-        ) : !q.data?.rows.length ? (
+        ) : list.status === 'error' ? (
+          <ErrorState error={list.error} retry={load} />
+        ) : !list.data.rows.length ? (
           <Empty title="No fines found" />
         ) : (
           <>
             <Grid
               label="Fines"
-              rows={q.data.rows}
+              rows={list.data.rows}
               columns={[
                 { key: 'created_at', title: 'Date', render: (r: any) => day(r.created_at) },
                 {
@@ -400,9 +407,9 @@ export function Fines() {
               ]}
             />
             <Pagination
-              page={q.data.meta.page}
-              limit={q.data.meta.limit}
-              total={q.data.meta.total}
+              page={list.data.meta!.page}
+              limit={list.data.meta!.limit}
+              total={list.data.meta!.total}
               onPage={setPage}
             />
           </>
@@ -420,12 +427,10 @@ export function Fines() {
               </button>
               <button
                 className="btn-primary"
-                disabled={
-                  add.isPending || !student || !(Number(amount) > 0) || reason.trim().length < 5
-                }
-                onClick={() => add.mutate()}
+                disabled={saving || !student || !(Number(amount) > 0) || reason.trim().length < 5}
+                onClick={add}
               >
-                {add.isPending ? <Spinner /> : 'Add fine'}
+                {saving ? <Spinner /> : 'Add fine'}
               </button>
             </>
           }

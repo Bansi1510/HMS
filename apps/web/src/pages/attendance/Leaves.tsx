@@ -1,7 +1,8 @@
-import { useState } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useCallback, useEffect, useState } from 'react';
 import { Grid } from '../../components/ui/Grid';
-import { api, qs } from '../../lib/api';
+import { useAppDispatch, useAppSelector } from '../../store/hooks';
+import { approveLeave, createLeave, fetchLeaves } from '../../slices/leave/thunk';
+import { selectLeaves } from '../../slices/leave/reducer';
 import { useAuth } from '../../lib/auth';
 import { useToast } from '../../components/ui/Toast';
 import { Modal } from '../../components/ui/Modal';
@@ -23,17 +24,22 @@ const today = () => new Date().toISOString().slice(0, 10);
 
 function Approve({ id, onDone }: { id: string; onDone: () => void }) {
   const { toast } = useToast();
-  const go = useMutation({
-    mutationFn: () => api(`/leaves/${id}/approve`, { body: {} }),
-    onSuccess: () => {
-      toast('success', 'Leave approved');
-      onDone();
-    },
-    onError: (e) => toast('error', errMsg(e)),
-  });
+  const dispatch = useAppDispatch();
+  const [busy, setBusy] = useState(false);
+  const go = () => {
+    setBusy(true);
+    dispatch(approveLeave(id))
+      .unwrap()
+      .then(() => {
+        toast('success', 'Leave approved');
+        onDone();
+      })
+      .catch((e) => toast('error', errMsg(e)))
+      .finally(() => setBusy(false));
+  };
   return (
-    <button className="btn-primary btn-sm" disabled={go.isPending} onClick={() => go.mutate()}>
-      {go.isPending ? <Spinner /> : 'Approve'}
+    <button className="btn-primary btn-sm" disabled={busy} onClick={go}>
+      {busy ? <Spinner /> : 'Approve'}
     </button>
   );
 }
@@ -41,7 +47,7 @@ function Approve({ id, onDone }: { id: string; onDone: () => void }) {
 export default function Leaves() {
   const { can } = useAuth();
   const { toast } = useToast();
-  const qc = useQueryClient();
+  const dispatch = useAppDispatch();
   const [page, setPage] = useState(1);
   const [status, setStatus] = useState('');
   const [search, setSearch] = useState('');
@@ -54,37 +60,42 @@ export default function Leaves() {
     destination: '',
     reason: '',
   });
-  const q = useQuery({
-    queryKey: ['leaves', page, status, search],
-    queryFn: () =>
-      api<{ rows: any[]; meta: any }>(`/leaves${qs({ page, limit: 10, status, q: search })}`),
-    placeholderData: (x) => x,
-  });
-  const refresh = () => {
-    void qc.invalidateQueries({ queryKey: ['leaves'] });
-    void qc.invalidateQueries({ queryKey: ['hostel-dashboard'] });
-  };
-  const add = useMutation({
-    mutationFn: () =>
-      api('/leaves', {
-        body: {
-          studentId: student.id,
-          leaveType: f.leaveType,
-          fromDate: f.fromDate,
-          toDate: f.toDate,
-          reason: f.reason.trim(),
-          ...(f.destination.trim() ? { destination: f.destination.trim() } : {}),
-        },
+  const list = useAppSelector(selectLeaves);
+  const load = useCallback(
+    () => void dispatch(fetchLeaves({ page, limit: 10, status, q: search })),
+    [dispatch, page, status, search],
+  );
+  useEffect(load, [load]);
+  const [saving, setSaving] = useState(false);
+  const add = () => {
+    setSaving(true);
+    dispatch(
+      createLeave({
+        studentId: student.id,
+        leaveType: f.leaveType,
+        fromDate: f.fromDate,
+        toDate: f.toDate,
+        reason: f.reason.trim(),
+        ...(f.destination.trim() ? { destination: f.destination.trim() } : {}),
       }),
-    onSuccess: () => {
-      toast('success', 'Leave request created');
-      setAdding(false);
-      setStudent(null);
-      setF({ leaveType: 'home', fromDate: today(), toDate: today(), destination: '', reason: '' });
-      refresh();
-    },
-    onError: (e) => toast('error', errMsg(e)),
-  });
+    )
+      .unwrap()
+      .then(() => {
+        toast('success', 'Leave request created');
+        setAdding(false);
+        setStudent(null);
+        setF({
+          leaveType: 'home',
+          fromDate: today(),
+          toDate: today(),
+          destination: '',
+          reason: '',
+        });
+        load();
+      })
+      .catch((e) => toast('error', errMsg(e)))
+      .finally(() => setSaving(false));
+  };
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) =>
     setF((s) => ({ ...s, [k]: e.target.value }));
   return (
@@ -129,17 +140,17 @@ export default function Leaves() {
             ))}
           </select>
         </div>
-        {q.isLoading ? (
+        {list.status === 'loading' && !list.data.rows.length ? (
           <Skeleton />
-        ) : q.isError ? (
-          <ErrorState error={q.error} retry={() => void q.refetch()} />
-        ) : !q.data?.rows.length ? (
+        ) : list.status === 'error' ? (
+          <ErrorState error={list.error} retry={load} />
+        ) : !list.data.rows.length ? (
           <Empty title="No leave requests" />
         ) : (
           <>
             <Grid
               label="Leave requests"
-              rows={q.data.rows}
+              rows={list.data.rows}
               columns={[
                 {
                   key: 'student',
@@ -176,7 +187,7 @@ export default function Leaves() {
                   render: (r: any) => (
                     <div className="flex justify-end gap-1">
                       {r.status === 'pending' && can('leave.approve') && (
-                        <Approve id={r.id} onDone={refresh} />
+                        <Approve id={r.id} onDone={load} />
                       )}
                       {r.status === 'pending' && can('leave.reject') && (
                         <NoteAction
@@ -185,7 +196,7 @@ export default function Leaves() {
                           path={`/leaves/${r.id}/reject`}
                           field="note"
                           danger
-                          onDone={refresh}
+                          onDone={load}
                         />
                       )}
                       {(r.status === 'pending' ||
@@ -197,7 +208,7 @@ export default function Leaves() {
                             path={`/leaves/${r.id}/cancel`}
                             field="note"
                             required={false}
-                            onDone={refresh}
+                            onDone={load}
                           />
                         )}
                     </div>
@@ -206,9 +217,9 @@ export default function Leaves() {
               ]}
             />
             <Pagination
-              page={q.data.meta.page}
-              limit={q.data.meta.limit}
-              total={q.data.meta.total}
+              page={list.data.meta!.page}
+              limit={list.data.meta!.limit}
+              total={list.data.meta!.total}
               onPage={setPage}
             />
           </>
@@ -226,12 +237,10 @@ export default function Leaves() {
               </button>
               <button
                 className="btn-primary"
-                disabled={
-                  add.isPending || !student || f.reason.trim().length < 3 || f.toDate < f.fromDate
-                }
-                onClick={() => add.mutate()}
+                disabled={saving || !student || f.reason.trim().length < 3 || f.toDate < f.fromDate}
+                onClick={add}
               >
-                {add.isPending ? <Spinner /> : 'Create request'}
+                {saving ? <Spinner /> : 'Create request'}
               </button>
             </>
           }

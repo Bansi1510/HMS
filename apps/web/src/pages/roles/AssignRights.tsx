@@ -1,10 +1,15 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { api } from '../../lib/api';
+import { useAppDispatch, useAppSelector } from '../../store/hooks';
+import { fetchCatalogueTree } from '../../slices/catalogue/thunk';
+import { selectCatalogueTree } from '../../slices/catalogue/reducer';
+import { fetchRole, fetchRoles, saveRolePermissions } from '../../slices/role/thunk';
+import { selectRole } from '../../slices/role/reducer';
+import { firstLoad, useAction } from '../../slices/auth/ui';
+import { failureError } from '../../service/failure';
 import { useAuth } from '../../lib/auth';
 import { useToast } from '../../components/ui/Toast';
-import { Badge, ErrorState, PageHeader, Skeleton, errMsg } from '../../components/ui/Common';
+import { Badge, ErrorState, PageHeader, Skeleton } from '../../components/ui/Common';
 import { Icon } from '../../components/ui/Icon';
 
 interface Right {
@@ -32,10 +37,18 @@ export default function AssignRights() {
   const { id } = useParams();
   const nav = useNavigate();
   const { toast } = useToast();
-  const qc = useQueryClient();
+  const dispatch = useAppDispatch();
   const { reloadMe } = useAuth();
-  const tree = useQuery({ queryKey: ['catalogue'], queryFn: () => api<Grp[]>('/rbac/catalogue') });
-  const role = useQuery({ queryKey: ['role', id], queryFn: () => api<any>(`/rbac/roles/${id}`) });
+  const treeState = useAppSelector(selectCatalogueTree);
+  const roleState = useAppSelector(selectRole);
+  useEffect(() => {
+    void dispatch(fetchCatalogueTree());
+  }, [dispatch]);
+  useEffect(() => {
+    if (id) void dispatch(fetchRole(id));
+  }, [dispatch, id]);
+  const tree = { data: treeState.data as Grp[] };
+  const role = { data: roleState.data };
   const [sel, setSel] = useState<Set<string>>(new Set());
   const [openG, setOpenG] = useState<Record<string, boolean>>({});
   const [dirty, setDirty] = useState(false);
@@ -74,18 +87,15 @@ export default function AssignRights() {
     const c = ids.filter((x) => sel.has(x)).length;
     return c === 0 ? 'none' : c === ids.length ? 'all' : 'some';
   };
-  const save = useMutation({
-    mutationFn: () =>
-      api(`/rbac/roles/${id}/permissions`, { method: 'PUT', body: { rightIds: [...sel] } }),
-    onSuccess: () => {
+  const save = useAction();
+  const doSave = () =>
+    save.run(saveRolePermissions({ id: id!, rightIds: [...sel] }), () => {
       toast('success', 'Permissions saved');
       setDirty(false);
-      void qc.invalidateQueries({ queryKey: ['roles'] });
-      void qc.invalidateQueries({ queryKey: ['role', id] });
+      void dispatch(fetchRoles(false));
+      void dispatch(fetchRole(id!));
       void reloadMe();
-    },
-    onError: (e) => toast('error', errMsg(e)),
-  });
+    });
   const Check = ({
     ids,
     label,
@@ -123,13 +133,13 @@ export default function AssignRights() {
           </button>
         }
       />
-      {tree.isLoading || role.isLoading ? (
+      {firstLoad(treeState, treeState.data.length > 0) || firstLoad(roleState, !!roleState.data) ? (
         <div className="card">
           <Skeleton rows={8} />
         </div>
-      ) : tree.isError || role.isError ? (
+      ) : treeState.status === 'error' || roleState.status === 'error' ? (
         <div className="card">
-          <ErrorState error={tree.error || role.error} />
+          <ErrorState error={failureError(treeState.error || roleState.error)} />
         </div>
       ) : (
         <div className="card">
@@ -148,10 +158,10 @@ export default function AssignRights() {
               />
               <button
                 className="btn-primary"
-                disabled={!dirty || save.isPending || locked}
-                onClick={() => save.mutate()}
+                disabled={!dirty || save.pending || locked}
+                onClick={doSave}
               >
-                {save.isPending ? 'Saving…' : 'Save permissions'}
+                {save.pending ? 'Saving…' : 'Save permissions'}
               </button>
             </div>
           </div>

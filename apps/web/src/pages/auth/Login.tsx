@@ -1,16 +1,16 @@
 import { useState } from 'react';
-import { api, sessionStore } from '../../lib/api';
+import { useAppDispatch } from '../../store/hooks';
+import {
+  changeTemporaryPassword,
+  passwordLogin as passwordLoginThunk,
+  requestOtp,
+  verifyOtp,
+} from '../../slices/auth/thunk';
 import { useAuth } from '../../lib/auth';
-import { papi, platformSession } from '../../lib/platformApi';
 import { Field, Spinner, errMsg } from '../../components/ui/Common';
 import { Icon } from '../../components/ui/Icon';
 
 type Stage = 'mobile' | 'otp' | 'setup' | 'password';
-const DEVICE = () => ({
-  id: navigator.userAgent.slice(0, 90),
-  name: 'Web browser',
-  platform: 'web',
-});
 const strong = (p: string) => p.length >= 12 && /[a-z]/.test(p) && /[A-Z]/.test(p) && /\d/.test(p);
 
 /**
@@ -21,6 +21,7 @@ const strong = (p: string) => p.length >= 12 && /[a-z]/.test(p) && /[A-Z]/.test(
  */
 export default function Login() {
   const { completeLogin } = useAuth();
+  const dispatch = useAppDispatch();
   const [stage, setStage] = useState<Stage>('password');
   const [mobile, setMobile] = useState('');
   const [otp, setOtp] = useState('');
@@ -46,19 +47,13 @@ export default function Login() {
   };
   const send = () =>
     run(async () => {
-      const r = await api<{ devOtp?: string }>('/auth/otp/request', {
-        body: { mobile },
-        auth: false,
-      });
+      const r = await dispatch(requestOtp(mobile)).unwrap();
       setStage('otp');
       setHint(r.devOtp ? `Development mode — your OTP is ${r.devOtp}` : '');
     });
   const verify = () =>
     run(async () => {
-      const d = await api<any>('/auth/otp/verify', {
-        body: { mobile, otp, device: DEVICE() },
-        auth: false,
-      });
+      const d = await dispatch(verifyOtp({ mobile, otp })).unwrap();
       if (d.mustChangePassword) {
         setPending(d);
         setStage('setup');
@@ -67,27 +62,17 @@ export default function Login() {
   const passwordLogin = () =>
     run(async () => {
       // System Admin credentials typed here continue into the platform console.
-      try {
-        const p = await papi<any>('/auth/password', { body: { username, password }, auth: false });
-        platformSession.set({ accessToken: p.accessToken, refreshToken: p.refreshToken });
+      const r = await dispatch(passwordLoginThunk({ username, password })).unwrap();
+      if (r.platform) {
         window.location.assign('/platform');
         return;
-      } catch {
-        /* not a system admin: normal hostel login below */
       }
-      const d = await api<any>('/auth/password/login', {
-        body: { username, password, device: DEVICE() },
-        auth: false,
-      });
-      await completeLogin(d);
+      await completeLogin(r.data);
     });
   const setOwnPassword = () =>
     run(async () => {
       // the OTP session may only call /auth/* until the password is replaced
-      sessionStore.set({ accessToken: pending.accessToken, refreshToken: pending.refreshToken });
-      await api('/auth/password/change', {
-        body: { currentPassword: pending.credentials.temporaryPassword, newPassword: next1 },
-      });
+      await dispatch(changeTemporaryPassword({ pending, newPassword: next1 })).unwrap();
       await completeLogin(pending);
     });
 

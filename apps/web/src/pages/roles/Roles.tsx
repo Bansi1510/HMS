@@ -1,20 +1,21 @@
-import { useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Grid } from '../../components/ui/Grid';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
-import { api } from '../../lib/api';
+import { useAppDispatch, useAppSelector } from '../../store/hooks';
+import {
+  cloneRole,
+  deleteRole,
+  fetchRoles,
+  saveRole,
+  setRoleActive,
+} from '../../slices/role/thunk';
+import { selectRoles } from '../../slices/role/reducer';
+import { firstLoad, useAction } from '../../slices/auth/ui';
+import { failureError } from '../../service/failure';
 import { useAuth } from '../../lib/auth';
 import { useToast } from '../../components/ui/Toast';
 import { Modal, Confirm } from '../../components/ui/Modal';
-import {
-  Badge,
-  Empty,
-  ErrorState,
-  Field,
-  PageHeader,
-  Skeleton,
-  errMsg,
-} from '../../components/ui/Common';
+import { Badge, Empty, ErrorState, Field, PageHeader, Skeleton } from '../../components/ui/Common';
 import { Icon } from '../../components/ui/Icon';
 
 export interface Role {
@@ -34,65 +35,50 @@ export interface Role {
 export default function Roles() {
   const { can } = useAuth();
   const { toast } = useToast();
-  const qc = useQueryClient();
+  const dispatch = useAppDispatch();
   const nav = useNavigate();
   const [inactive, setInactive] = useState(false);
-  const q = useQuery({
-    queryKey: ['roles', inactive],
-    queryFn: () => api<Role[]>(`/rbac/roles?includeInactive=${inactive}`),
-  });
+  const q = useAppSelector(selectRoles);
+  const load = useCallback(() => void dispatch(fetchRoles(inactive)), [dispatch, inactive]);
+  useEffect(load, [load]);
   const [edit, setEdit] = useState<Partial<Role> | null>(null);
   const [clone, setClone] = useState<Role | null>(null);
   const [del, setDel] = useState<Role | null>(null);
   const [name, setName] = useState('');
   const [desc, setDesc] = useState('');
 
-  const refresh = () => qc.invalidateQueries({ queryKey: ['roles'] });
-  const save = useMutation({
-    mutationFn: () =>
-      edit?.id
-        ? api(`/rbac/roles/${edit.id}`, { method: 'PATCH', body: { name, description: desc } })
-        : api('/rbac/roles', { body: { name, description: desc || undefined } }),
-    onSuccess: () => {
+  const refresh = load;
+  const save = useAction();
+  const cloneM = useAction();
+  const toggle = useAction();
+  const remove = useAction();
+  const doSave = () =>
+    save.run(saveRole({ id: edit?.id, name, description: desc }), () => {
       toast('success', 'Role saved');
       setEdit(null);
-      void refresh();
-    },
-    onError: (e) => toast('error', errMsg(e)),
-  });
-  const cloneM = useMutation({
-    mutationFn: () => api(`/rbac/roles/${clone!.id}/clone`, { body: { name } }),
-    onSuccess: () => {
+      refresh();
+    });
+  const doClone = () =>
+    cloneM.run(cloneRole({ id: clone!.id, name }), () => {
       toast('success', 'Role cloned');
       setClone(null);
-      void refresh();
-    },
-    onError: (e) => toast('error', errMsg(e)),
-  });
-  const toggle = useMutation({
-    mutationFn: (r: Role) =>
-      api(`/rbac/roles/${r.id}/${r.isActive ? 'deactivate' : 'activate'}`, {
-        method: 'POST',
-        body: {},
-      }),
-    onSuccess: () => {
+      refresh();
+    });
+  const doToggle = (r: Role) =>
+    toggle.run(setRoleActive({ id: r.id, active: !r.isActive }), () => {
       toast('success', 'Role updated');
-      void refresh();
-    },
-    onError: (e) => toast('error', errMsg(e)),
-  });
-  const remove = useMutation({
-    mutationFn: () => api(`/rbac/roles/${del!.id}`, { method: 'DELETE' }),
-    onSuccess: () => {
-      toast('success', 'Role removed');
-      setDel(null);
-      void refresh();
-    },
-    onError: (e) => {
-      toast('error', errMsg(e));
-      setDel(null);
-    },
-  });
+      refresh();
+    });
+  const doRemove = () =>
+    remove.run(
+      deleteRole(del!.id),
+      () => {
+        toast('success', 'Role removed');
+        setDel(null);
+        refresh();
+      },
+      () => setDel(null),
+    );
 
   const open = (r?: Role) => {
     setEdit(r ?? {});
@@ -125,11 +111,11 @@ export default function Roles() {
             Show inactive
           </label>
         </div>
-        {q.isLoading ? (
+        {firstLoad(q, q.data.length > 0) ? (
           <Skeleton />
-        ) : q.isError ? (
-          <ErrorState error={q.error} retry={() => void q.refetch()} />
-        ) : !q.data?.length ? (
+        ) : q.status === 'error' ? (
+          <ErrorState error={failureError(q.error)} retry={load} />
+        ) : !q.data.length ? (
           <Empty title="No roles" />
         ) : (
           <Grid
@@ -212,7 +198,7 @@ export default function Roles() {
                       </button>
                     )}
                     {can('role.edit') && !r.isProtected && (
-                      <button className="btn-light btn-sm" onClick={() => toggle.mutate(r)}>
+                      <button className="btn-light btn-sm" onClick={() => doToggle(r)}>
                         {r.isActive ? 'Deactivate' : 'Activate'}
                       </button>
                     )}
@@ -243,8 +229,8 @@ export default function Roles() {
             </button>
             <button
               className="btn-primary"
-              disabled={!name.trim() || save.isPending}
-              onClick={() => save.mutate()}
+              disabled={!name.trim() || save.pending}
+              onClick={doSave}
             >
               Save
             </button>
@@ -281,8 +267,8 @@ export default function Roles() {
             </button>
             <button
               className="btn-primary"
-              disabled={!name.trim() || cloneM.isPending}
-              onClick={() => cloneM.mutate()}
+              disabled={!name.trim() || cloneM.pending}
+              onClick={doClone}
             >
               Clone
             </button>
@@ -302,8 +288,8 @@ export default function Roles() {
         title="Delete role"
         message={`Delete “${del?.name}”? Roles that were ever assigned are deactivated instead, to keep history.`}
         confirmText="Delete"
-        busy={remove.isPending}
-        onConfirm={() => remove.mutate()}
+        busy={remove.pending}
+        onConfirm={doRemove}
         onClose={() => setDel(null)}
       />
     </>

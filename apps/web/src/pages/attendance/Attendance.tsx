@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useCallback, useEffect, useState } from 'react';
 import { Grid } from '../../components/ui/Grid';
-import { api, qs } from '../../lib/api';
+import { useAppDispatch, useAppSelector } from '../../store/hooks';
+import { fetchAttendanceSummary, fetchRoster, markAttendance } from '../../slices/attendance/thunk';
+import { selectAttendanceSummary, selectRoster } from '../../slices/attendance/reducer';
 import { useAuth } from '../../lib/auth';
 import { useToast } from '../../components/ui/Toast';
 import {
@@ -13,7 +14,7 @@ import {
   Spinner,
   errMsg,
 } from '../../components/ui/Common';
-import { useOptions } from '../infrastructure/Resource';
+import { useOptions } from '../../hooks/useOptions';
 
 type St = 'present' | 'absent' | 'late' | 'leave';
 const today = () => new Date().toISOString().slice(0, 10);
@@ -27,12 +28,14 @@ const BTN: { key: St; label: string; on: string }[] = [
 
 function RollCall({ hostelId, date }: { hostelId: string; date: string }) {
   const { toast } = useToast();
-  const qc = useQueryClient();
+  const dispatch = useAppDispatch();
   const { can } = useAuth();
-  const q = useQuery({
-    queryKey: ['roster', hostelId, date],
-    queryFn: () => api<any>(`/attendance/roster${qs({ hostelId, date })}`),
-  });
+  const q = useAppSelector(selectRoster);
+  const load = useCallback(
+    () => void dispatch(fetchRoster({ hostelId, date })),
+    [dispatch, hostelId, date],
+  );
+  useEffect(load, [load]);
   const [marks, setMarks] = useState<Record<string, { status: St; note: string }>>({});
   useEffect(() => {
     if (!q.data) return;
@@ -44,28 +47,30 @@ function RollCall({ hostelId, date }: { hostelId: string; date: string }) {
       ),
     );
   }, [q.data]);
-  const save = useMutation({
-    mutationFn: () =>
-      api('/attendance/mark', {
-        body: {
-          hostelId,
-          date,
-          entries: Object.entries(marks).map(([studentId, m]) => ({
-            studentId,
-            status: m.status,
-            note: m.note.trim() || null,
-          })),
-        },
+  const [saving, setSaving] = useState(false);
+  const save = () => {
+    setSaving(true);
+    dispatch(
+      markAttendance({
+        hostelId,
+        date,
+        entries: Object.entries(marks).map(([studentId, m]) => ({
+          studentId,
+          status: m.status,
+          note: m.note.trim() || null,
+        })),
       }),
-    onSuccess: (r: any) => {
-      toast('success', r.saved ? `Saved ${r.saved} change(s)` : 'Nothing changed');
-      void qc.invalidateQueries({ queryKey: ['roster'] });
-      void qc.invalidateQueries({ queryKey: ['hostel-dashboard'] });
-    },
-    onError: (e) => toast('error', errMsg(e)),
-  });
-  if (q.isLoading) return <Skeleton />;
-  if (q.isError) return <ErrorState error={q.error} retry={() => void q.refetch()} />;
+    )
+      .unwrap()
+      .then((r: any) => {
+        toast('success', r.saved ? `Saved ${r.saved} change(s)` : 'Nothing changed');
+        load();
+      })
+      .catch((e) => toast('error', errMsg(e)))
+      .finally(() => setSaving(false));
+  };
+  if (q.status === 'idle' || (q.status === 'loading' && !q.data)) return <Skeleton />;
+  if (q.status === 'error') return <ErrorState error={q.error} retry={load} />;
   const rows: any[] = q.data.rows;
   if (!rows.length) return <Empty title="No active students in this hostel" />;
   const count = (s: St) => Object.values(marks).filter((m) => m.status === s).length;
@@ -94,12 +99,8 @@ function RollCall({ hostelId, date }: { hostelId: string; date: string }) {
           <button className="btn-light btn-sm" onClick={markAll}>
             Mark remaining present
           </button>
-          <button
-            className="btn-primary btn-sm"
-            disabled={!canSave || save.isPending}
-            onClick={() => save.mutate()}
-          >
-            {save.isPending ? <Spinner /> : 'Save attendance'}
+          <button className="btn-primary btn-sm" disabled={!canSave || saving} onClick={save}>
+            {saving ? <Spinner /> : 'Save attendance'}
           </button>
         </div>
       </div>
@@ -152,11 +153,12 @@ function RollCall({ hostelId, date }: { hostelId: string; date: string }) {
 function Summary({ hostelId }: { hostelId: string }) {
   const [from, setFrom] = useState(ago(29));
   const [to, setTo] = useState(today());
-  const q = useQuery({
-    queryKey: ['att-summary', hostelId, from, to],
-    queryFn: () => api<any>(`/attendance/summary${qs({ hostelId, from, to })}`),
-    enabled: from <= to,
-  });
+  const dispatch = useAppDispatch();
+  const q = useAppSelector(selectAttendanceSummary);
+  const load = useCallback(() => {
+    if (from <= to) void dispatch(fetchAttendanceSummary({ hostelId, from, to }));
+  }, [dispatch, hostelId, from, to]);
+  useEffect(load, [load]);
   return (
     <>
       <div className="flex flex-wrap items-center gap-2 border-b border-line p-3">
@@ -178,10 +180,10 @@ function Summary({ hostelId }: { hostelId: string }) {
           onChange={(e) => setTo(e.target.value)}
         />
       </div>
-      {q.isLoading ? (
+      {q.status === 'idle' || (q.status === 'loading' && !q.data) ? (
         <Skeleton />
-      ) : q.isError ? (
-        <ErrorState error={q.error} retry={() => void q.refetch()} />
+      ) : q.status === 'error' ? (
+        <ErrorState error={q.error} retry={load} />
       ) : !q.data?.rows.length ? (
         <Empty title="No students" />
       ) : (

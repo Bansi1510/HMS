@@ -1,7 +1,22 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Grid } from '../../components/ui/Grid';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { papi } from '../../lib/platformApi';
+import { useAppDispatch, useAppSelector } from '../../store/hooks';
+import {
+  decidePlatformManualPayment,
+  extendPlatformSubscription,
+  fetchPlatformInvoices,
+  fetchPlatformManualPayments,
+  fetchPlatformPayments,
+  fetchPlatformPlans,
+  fetchPlatformProofUrl,
+  fetchPlatformSubscriptions,
+  fetchPlatformWebhookEvents,
+  runPlatformBillingOp,
+  updatePlatformPlan,
+} from '../../slices/platformBilling/thunk';
+import { selectPlatformBilling } from '../../slices/platformBilling/reducer';
+import { fetchPlatformDashboard } from '../../slices/platformDashboard/thunk';
+import { asQuery } from '../../service/platformQuery';
 import { usePlatform } from './PlatformApp';
 import { useToast } from '../../components/ui/Toast';
 import { Modal } from '../../components/ui/Modal';
@@ -113,7 +128,12 @@ export default function PlatformBilling() {
 }
 
 function Table({ path, cols }: { path: string; cols: [string, string, ((v: any) => any)?][] }) {
-  const q = useQuery({ queryKey: ['pb', path], queryFn: () => papi<any[]>(path) });
+  const dispatch = useAppDispatch();
+  const thunk = path === '/payments' ? fetchPlatformPayments : fetchPlatformInvoices;
+  const load = () => void dispatch(thunk());
+  useEffect(load, [dispatch, path]);
+  const b = useAppSelector(selectPlatformBilling);
+  const q = asQuery(path === '/payments' ? b.payments : b.invoices, load);
   if (q.isLoading) return <Skeleton />;
   if (q.isError) return <ErrorState error={q.error} retry={() => void q.refetch()} />;
   return (
@@ -139,33 +159,35 @@ function Table({ path, cols }: { path: string; cols: [string, string, ((v: any) 
 function Manual() {
   const { admin } = usePlatform();
   const { toast } = useToast();
-  const qc = useQueryClient();
+  const dispatch = useAppDispatch();
   const [status, setStatus] = useState('pending');
   const [sel, setSel] = useState<any>(null);
   const [note, setNote] = useState('');
-  const q = useQuery({
-    queryKey: ['pb-manual', status],
-    queryFn: () => papi<any[]>(`/manual-payments?status=${status}`),
-  });
-  const act = useMutation({
-    mutationFn: (d: 'approve' | 'reject') =>
-      papi(`/manual-payments/${sel.id}/${d}`, { body: { note: note || undefined } }),
-    onSuccess: (_r, d) => {
-      toast('success', d === 'approve' ? 'Approved — plan activated' : 'Rejected');
-      setSel(null);
-      setNote('');
-      void qc.invalidateQueries({ queryKey: ['pb-manual'] });
-      void qc.invalidateQueries({ queryKey: ['p-dash'] });
+  const load = () => void dispatch(fetchPlatformManualPayments(status));
+  useEffect(load, [dispatch, status]);
+  const q = asQuery(useAppSelector(selectPlatformBilling).manual, load);
+  const [pending, setPending] = useState(false);
+  const act = {
+    isPending: pending,
+    mutate: (d: 'approve' | 'reject') => {
+      setPending(true);
+      dispatch(decidePlatformManualPayment({ id: sel.id, decision: d, note: note || undefined }))
+        .unwrap()
+        .then(() => {
+          toast('success', d === 'approve' ? 'Approved — plan activated' : 'Rejected');
+          setSel(null);
+          setNote('');
+          load();
+          void dispatch(fetchPlatformDashboard());
+        })
+        .catch((e) => toast('error', errMsg(e)))
+        .finally(() => setPending(false));
     },
-    onError: (e) => toast('error', errMsg(e)),
-  });
+  };
   const proof = async () => {
     try {
-      window.open(
-        (await papi<any>(`/manual-payments/${sel.id}/proof`)).url,
-        '_blank',
-        'noopener,noreferrer',
-      );
+      const r = await dispatch(fetchPlatformProofUrl(sel.id)).unwrap();
+      window.open(r.url, '_blank', 'noopener,noreferrer');
     } catch (e) {
       toast('error', errMsg(e));
     }
@@ -316,26 +338,31 @@ function Manual() {
 function Subs() {
   const { admin } = usePlatform();
   const { toast } = useToast();
-  const qc = useQueryClient();
+  const dispatch = useAppDispatch();
   const [status, setStatus] = useState('');
   const [ext, setExt] = useState<any>(null);
   const [days, setDays] = useState(7);
   const [reason, setReason] = useState('');
-  const q = useQuery({
-    queryKey: ['pb-subs', status],
-    queryFn: () => papi<any[]>(`/subscriptions${status ? `?status=${status}` : ''}`),
-  });
-  const go = useMutation({
-    mutationFn: () =>
-      papi(`/organizations/${ext.organization_id}/subscription/extend`, { body: { days, reason } }),
-    onSuccess: () => {
-      toast('success', 'Subscription extended');
-      setExt(null);
-      setReason('');
-      void qc.invalidateQueries({ queryKey: ['pb-subs'] });
+  const load = () => void dispatch(fetchPlatformSubscriptions(status));
+  useEffect(load, [dispatch, status]);
+  const q = asQuery(useAppSelector(selectPlatformBilling).subs, load);
+  const [pending, setPending] = useState(false);
+  const go = {
+    isPending: pending,
+    mutate: () => {
+      setPending(true);
+      dispatch(extendPlatformSubscription({ orgId: ext.organization_id, days, reason }))
+        .unwrap()
+        .then(() => {
+          toast('success', 'Subscription extended');
+          setExt(null);
+          setReason('');
+          load();
+        })
+        .catch((e) => toast('error', errMsg(e)))
+        .finally(() => setPending(false));
     },
-    onError: (e) => toast('error', errMsg(e)),
-  });
+  };
   return (
     <>
       <select
@@ -453,30 +480,40 @@ function Subs() {
 function Plans() {
   const { admin } = usePlatform();
   const { toast } = useToast();
-  const qc = useQueryClient();
-  const q = useQuery({ queryKey: ['pb-plans'], queryFn: () => papi<any[]>('/plans') });
+  const dispatch = useAppDispatch();
+  const load = () => void dispatch(fetchPlatformPlans());
+  useEffect(load, [dispatch]);
+  const q = asQuery(useAppSelector(selectPlatformBilling).plans, load);
   const [edit, setEdit] = useState<any>(null);
-  const save = useMutation({
-    mutationFn: () =>
-      papi(`/plans/${edit.id}`, {
-        method: 'PATCH',
-        body: {
-          name: edit.name,
-          priceMonthly: edit.price_monthly,
-          priceYearly: edit.price_yearly,
-          taxPercent: Number(edit.tax_percent),
-          trialDays: Number(edit.trial_days),
-          isPublic: edit.is_public,
-          isActive: edit.is_active,
-        },
-      }),
-    onSuccess: () => {
-      toast('success', 'Plan updated');
-      setEdit(null);
-      void qc.invalidateQueries({ queryKey: ['pb-plans'] });
+  const [pending, setPending] = useState(false);
+  const save = {
+    isPending: pending,
+    mutate: () => {
+      setPending(true);
+      dispatch(
+        updatePlatformPlan({
+          id: edit.id,
+          body: {
+            name: edit.name,
+            priceMonthly: edit.price_monthly,
+            priceYearly: edit.price_yearly,
+            taxPercent: Number(edit.tax_percent),
+            trialDays: Number(edit.trial_days),
+            isPublic: edit.is_public,
+            isActive: edit.is_active,
+          },
+        }),
+      )
+        .unwrap()
+        .then(() => {
+          toast('success', 'Plan updated');
+          setEdit(null);
+          load();
+        })
+        .catch((e) => toast('error', errMsg(e)))
+        .finally(() => setPending(false));
     },
-    onError: (e) => toast('error', errMsg(e)),
-  });
+  };
   if (q.isLoading) return <Skeleton />;
   if (q.isError) return <ErrorState error={q.error} retry={() => void q.refetch()} />;
   const f = (k: string) => ({
@@ -619,15 +656,25 @@ function Plans() {
 function Ops() {
   const { toast } = useToast();
   const [out, setOut] = useState('');
-  const run = useMutation({
-    mutationFn: (p: string) => papi<any>(`/billing/${p}`, { body: {} }),
-    onSuccess: (r) => {
-      setOut(JSON.stringify(r));
-      toast('success', 'Done');
+  const dispatch = useAppDispatch();
+  const [running, setRunning] = useState(false);
+  const run = {
+    isPending: running,
+    mutate: (p: string) => {
+      setRunning(true);
+      dispatch(runPlatformBillingOp(p))
+        .unwrap()
+        .then((r) => {
+          setOut(JSON.stringify(r));
+          toast('success', 'Done');
+        })
+        .catch((e) => toast('error', errMsg(e)))
+        .finally(() => setRunning(false));
     },
-    onError: (e) => toast('error', errMsg(e)),
-  });
-  const ev = useQuery({ queryKey: ['pb-events'], queryFn: () => papi<any[]>('/webhook-events') });
+  };
+  const loadEvents = () => void dispatch(fetchPlatformWebhookEvents());
+  useEffect(loadEvents, [dispatch]);
+  const ev = asQuery(useAppSelector(selectPlatformBilling).events, loadEvents);
   return (
     <>
       <div className="card mb-4 flex flex-wrap items-center gap-2 p-4">

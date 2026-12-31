@@ -1,7 +1,15 @@
-import { useState } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { papi } from '../../lib/platformApi';
-import { qs } from '../../lib/api';
+import { useEffect, useState } from 'react';
+import { useAppDispatch, useAppSelector } from '../../store/hooks';
+import {
+  createPlatformHostel,
+  deletePlatformHostel,
+  fetchPlatformHome,
+  updatePlatformHostel,
+} from '../../slices/platformHostel/thunk';
+import { selectPlatformHome } from '../../slices/platformHostel/reducer';
+import { fetchPlatformOrgOptions } from '../../slices/platformOrganization/thunk';
+import { selectPlatformOrgOptions } from '../../slices/platformOrganization/reducer';
+import { asQuery } from '../../service/platformQuery';
 import { Icon } from '../../components/ui/Icon';
 import { Confirm, Modal } from '../../components/ui/Modal';
 import { useToast } from '../../components/ui/Toast';
@@ -40,9 +48,17 @@ const EMPTY: Form = {
   status: 'active',
 };
 
-function HostelForm({ edit, onClose }: { edit: any | null; onClose: () => void }) {
+function HostelForm({
+  edit,
+  onClose,
+  onSaved,
+}: {
+  edit: any | null;
+  onClose: () => void;
+  onSaved: () => void;
+}) {
   const { toast } = useToast();
-  const qc = useQueryClient();
+  const dispatch = useAppDispatch();
   const [f, setF] = useState<Form>(
     edit
       ? {
@@ -57,25 +73,33 @@ function HostelForm({ edit, onClose }: { edit: any | null; onClose: () => void }
         }
       : EMPTY,
   );
-  const orgs = useQuery({
-    queryKey: ['p-org-options'],
-    queryFn: () => papi<any>(`/organizations${qs({ limit: 100, status: 'active' })}`),
-    enabled: !edit,
-  });
-  const save = useMutation({
-    mutationFn: () => {
+  useEffect(() => {
+    if (!edit) void dispatch(fetchPlatformOrgOptions({ limit: 100, status: 'active' }));
+  }, [dispatch, edit]);
+  const orgs = asQuery(useAppSelector(selectPlatformOrgOptions), () => {});
+  const [pending, setPending] = useState(false);
+  const save = {
+    isPending: pending,
+    mutate: () => {
       const { organizationId, status, ...rest } = f;
-      return edit
-        ? papi(`/hostels/${edit.id}`, { method: 'PATCH', body: { ...rest, status } })
-        : papi('/hostels', { method: 'POST', body: { organizationId, ...rest } });
+      setPending(true);
+      dispatch(
+        edit
+          ? updatePlatformHostel({ id: edit.id, body: { ...rest, status } })
+          : createPlatformHostel({ organizationId, ...rest }),
+      )
+        .unwrap()
+        .then(() => {
+          toast('success', edit ? 'Hostel updated' : 'Hostel added');
+          onSaved();
+          onClose();
+        })
+        .catch((e) => {
+          toast('error', errMsg(e));
+          setPending(false);
+        });
     },
-    onSuccess: () => {
-      toast('success', edit ? 'Hostel updated' : 'Hostel added');
-      void qc.invalidateQueries({ queryKey: ['p-home'] });
-      onClose();
-    },
-    onError: (e) => toast('error', errMsg(e)),
-  });
+  };
   const set = (k: keyof Form) => (e: { target: { value: string } }) =>
     setF((s) => ({ ...s, [k]: e.target.value }));
   const valid = f.name.trim() && f.code.trim() && (edit || f.organizationId);
@@ -257,29 +281,34 @@ function HostelCard({
 export default function PlatformHome() {
   const { admin } = usePlatform();
   const { toast } = useToast();
-  const qc = useQueryClient();
+  const dispatch = useAppDispatch();
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState('');
   const [form, setForm] = useState<{ edit: any | null } | null>(null);
   const [del, setDel] = useState<any | null>(null);
   const canManage = admin.role === 'super_admin';
-  const q = useQuery({
-    queryKey: ['p-home', page, search],
-    queryFn: () => papi<any>(`/hostels${qs({ page, limit: 24, q: search })}`),
-    placeholderData: (p) => p,
-  });
-  const remove = useMutation({
-    mutationFn: (id: string) => papi(`/hostels/${id}`, { method: 'DELETE' }),
-    onSuccess: () => {
-      toast('success', 'Hostel deleted');
-      setDel(null);
-      void qc.invalidateQueries({ queryKey: ['p-home'] });
+  const load = () => void dispatch(fetchPlatformHome({ page, limit: 24, q: search }));
+  useEffect(load, [dispatch, page, search]);
+  const q = asQuery(useAppSelector(selectPlatformHome), load, true);
+  const [removing, setRemoving] = useState(false);
+  const remove = {
+    isPending: removing,
+    mutate: (id: string) => {
+      setRemoving(true);
+      dispatch(deletePlatformHostel(id))
+        .unwrap()
+        .then(() => {
+          toast('success', 'Hostel deleted');
+          setDel(null);
+          load();
+        })
+        .catch((e) => {
+          toast('error', errMsg(e));
+          setDel(null);
+        })
+        .finally(() => setRemoving(false));
     },
-    onError: (e) => {
-      toast('error', errMsg(e));
-      setDel(null);
-    },
-  });
+  };
   return (
     <>
       <PageHeader
@@ -330,7 +359,7 @@ export default function PlatformHome() {
           />
         </>
       )}
-      {form && <HostelForm edit={form.edit} onClose={() => setForm(null)} />}
+      {form && <HostelForm edit={form.edit} onClose={() => setForm(null)} onSaved={load} />}
       <Confirm
         open={!!del}
         danger

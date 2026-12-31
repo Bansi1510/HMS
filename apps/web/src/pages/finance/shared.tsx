@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react';
-import { useMutation } from '@tanstack/react-query';
-import { api } from '../../lib/api';
+import { useAppDispatch } from '../../store/hooks';
+import { postNote } from '../../slices/noteAction/thunk';
 import { useToast } from '../../components/ui/Toast';
 import { Modal } from '../../components/ui/Modal';
 import { Field, Spinner, errMsg } from '../../components/ui/Common';
@@ -54,19 +54,26 @@ export function NoteAction({
   const { toast } = useToast();
   const [open, setOpen] = useState(false);
   const [text, setText] = useState('');
-  const go = useMutation({
-    mutationFn: () =>
-      api(path, {
+  const dispatch = useAppDispatch();
+  const [busy, setBusy] = useState(false);
+  const go = () => {
+    setBusy(true);
+    dispatch(
+      postNote({
+        path,
         body: { ...(text.trim() || required ? { [field]: text.trim() } : {}), ...extra },
       }),
-    onSuccess: () => {
-      toast('success', 'Done');
-      setOpen(false);
-      setText('');
-      onDone();
-    },
-    onError: (e) => toast('error', errMsg(e)),
-  });
+    )
+      .unwrap()
+      .then(() => {
+        toast('success', 'Done');
+        setOpen(false);
+        setText('');
+        onDone();
+      })
+      .catch((e) => toast('error', errMsg(e)))
+      .finally(() => setBusy(false));
+  };
   return (
     <>
       <button
@@ -87,10 +94,10 @@ export function NoteAction({
               </button>
               <button
                 className="btn-primary"
-                disabled={go.isPending || (required && text.trim().length < min)}
-                onClick={() => go.mutate()}
+                disabled={busy || (required && text.trim().length < min)}
+                onClick={go}
               >
-                {go.isPending ? <Spinner /> : 'Confirm'}
+                {busy ? <Spinner /> : 'Confirm'}
               </button>
             </>
           }
