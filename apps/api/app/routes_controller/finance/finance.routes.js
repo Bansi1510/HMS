@@ -130,5 +130,5 @@ router.post(
 );
 
 // ledger (money in / out)
-router.get('/finance/ledger', can('fee_payment.view'), led.ledger);
+router.get('/finance/ledger', can('ledger.view'), led.ledger);
 module.exports = router;

@@ -74,6 +74,7 @@ const TEMPLATES = [
         'fee_payment',
         'fine',
         'expense',
+        'ledger',
         'deposit',
         'report',
       ])(k) &&

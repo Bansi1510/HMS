@@ -193,10 +193,17 @@ async function collect(ctx, perms, d) {
 async function refund(ctx, perms, id, d) {
   const p = await FeePayment.findOne({
     where: { id, organizationId: ctx.organizationId },
-    ...lockRow(ctx),
-  }); // serialize refunds of one payment
+    ...t(ctx),
+  });
   if (!p) throw notFound('Payment not found');
   needRow(perms, 'fee_payment.refund_payment', p.hostelId);
+  // the payment table is append-only (no UPDATE grant, so it cannot be row-locked): serialize refunds through the student row
+  await Student.findOne({
+    where: { id: p.studentId, organizationId: ctx.organizationId },
+    attributes: ['id'],
+    paranoid: false,
+    ...lockRow(ctx),
+  });
   if (p.kind !== 'payment') throw unprocessable('Only a payment can be refunded');
   const prior = await FeePayment.findAll({
     where: { organizationId: ctx.organizationId, refundOfId: id },

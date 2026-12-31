@@ -15,29 +15,23 @@ module.exports = (err, req, res, _next) => {
     });
   }
   if (err && err.expose) {
-    return res
-      .status(err.status)
-      .json({
-        success: false,
-        error: { code: err.code, message: err.message, details: err.details },
-        requestId: req.id,
-      });
-  }
-  if (err && err.type === 'entity.parse.failed') {
-    return res
-      .status(400)
-      .json({
-        success: false,
-        error: { code: 'BAD_JSON', message: 'Malformed JSON' },
-        requestId: req.id,
-      });
-  }
-  logger.error({ err, requestId: req.id }, 'unhandled error');
-  res
-    .status(500)
-    .json({
+    return res.status(err.status).json({
       success: false,
-      error: { code: 'INTERNAL', message: 'Something went wrong' },
+      error: { code: err.code, message: err.message, details: err.details },
       requestId: req.id,
     });
+  }
+  if (err && err.type === 'entity.parse.failed') {
+    return res.status(400).json({
+      success: false,
+      error: { code: 'BAD_JSON', message: 'Malformed JSON' },
+      requestId: req.id,
+    });
+  }
+  logger.error({ err, requestId: req.id }, 'unhandled error');
+  res.status(500).json({
+    success: false,
+    error: { code: 'INTERNAL', message: 'Something went wrong' },
+    requestId: req.id,
+  });
 };

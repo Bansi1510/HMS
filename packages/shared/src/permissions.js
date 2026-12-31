@@ -46,6 +46,7 @@ const IMPLEMENTED_MODULES = new Set([
   'fee_payment',
   'fine',
   'expense',
+  'ledger',
 ]);
 const extra = new Set(); // for tests / dynamic registration
 

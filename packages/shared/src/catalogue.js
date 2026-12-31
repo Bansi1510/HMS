@@ -142,6 +142,7 @@ const GROUPS = [
       ]),
       m('fine', 'Fines', '/fees/fines', [...STD, 'waive_fine']),
       m('expense', 'Expenses', '/expenses', [...STD, 'approve', 'reject']),
+      m('ledger', 'Money Ledger', '/finance/ledger', ['view', 'export', 'print']),
     ],
   },
   {

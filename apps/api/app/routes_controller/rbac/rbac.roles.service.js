@@ -429,17 +429,15 @@ async function menuOrderTree(ctx) {
         isActive: r.gvisible,
         modules: [],
       });
-    groups
-      .get(r.gid)
-      .modules.push({
-        id: r.mid,
-        code: r.code,
-        name: r.name,
-        route: r.route_path,
-        icon: r.icon,
-        sortOrder: r.msort,
-        isActive: r.mvisible,
-      });
+    groups.get(r.gid).modules.push({
+      id: r.mid,
+      code: r.code,
+      name: r.name,
+      route: r.route_path,
+      icon: r.icon,
+      sortOrder: r.msort,
+      isActive: r.mvisible,
+    });
   }
   return [...groups.values()].sort((a, b) => a.sortOrder - b.sortOrder);
 }

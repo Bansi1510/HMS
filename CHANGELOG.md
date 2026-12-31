@@ -5,6 +5,13 @@
 - **Migrations on `queryInterface`.** Tables, columns, indexes (partial / expression / DESC), unique, foreign-key and check constraints and triggers use `createTable`, `addColumn`, `addIndex`, `addConstraint`, `createTrigger` via `app/db/migrationHelpers.js`. Only what PostgreSQL has no ORM API for (extensions, SQL-bodied functions, RLS policies, GRANT/REVOKE) lives in the single file `app/db/pgFeatures.js`. File names and ids are unchanged, so `sequelize_meta` is unaffected. Verified by running all 16 migrations into a throwaway schema and diffing columns, indexes, constraints, triggers, policies and RLS flags against the live schema (identical apart from equivalent spellings).
 - Default plans are no longer inserted by migration 07; the plans seeder owns them.
 ### Added
+- Phase 11: fees & finance.
+  - Schema (migrations 17–21): `fee_categories`, `fee_structures`, `fee_invoices` (+ immutable `fee_invoice_lines`), append-only `fee_payments` (payments and refunds) with `fee_payment_allocations`, `fines`, `expenses`. All tenant tables with RLS and composite FKs. Invoice amounts/identity are immutable (DB guard; a wrong invoice is cancelled and re-issued); the payment ledger has no UPDATE/DELETE for the application role; one live rent invoice per student per month (unique index).
+  - API: `/fees/categories`, `/fees/structures`, `/fees/invoices` (+ `/generate` monthly run per hostel from live allocations + monthly structures + open fines, idempotent; `/:id/cancel`), `/fees/payments` (collect spreads over the oldest dues, never over-collects; `/:id/refund` capped, reopens invoices), `/fees/fines` (+ waive), `/expenses` (approve / reject; maker-checker: you cannot decide your own), `/finance/ledger` (derived money in/out with exact totals).
+  - Money is decimal-safe end to end; receipts/invoices numbered per financial year through `next_sequence()` (INV / RCT / RFD).
+  - Hostel-scoped RBAC on every list and action; new module `ledger`; 7 new modules registered (41+ rights now enforced).
+  - Web: Fee Categories, Fee Structures, Fee Invoices (generate, create, detail/print, cancel, collect), Fee Payments (collect, refund, print), Fines, Expenses, Money Ledger.
+  - Tests: 13 finance tests (invoicing, idempotency, partial/over/spill payments, refunds, immutability, maker-checker, ledger totals, hostel scope, tenant isolation).
 - Phase 0: architecture documentation set.
 - Phase 1: npm-workspaces monorepo (api, web, shared), eslint/prettier, jest/vitest.
 - Phase 2: Sequelize + migrations, owner/`hms_app` roles, RLS helper functions (`app_org_id`, `app_user_id`), append-only trigger.

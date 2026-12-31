@@ -126,7 +126,7 @@ describe('invoices', () => {
         hostelId: W.hostel.id,
         period: '2026-01',
         dueDate: '2026-01-10',
-      }).expect(200),
+      }).expect(201),
     );
     expect(r).toMatchObject({ created: 2, skipped: 0, billed: '8000.00' });
     const again = data(
@@ -134,7 +134,7 @@ describe('invoices', () => {
         hostelId: W.hostel.id,
         period: '2026-01',
         dueDate: '2026-01-10',
-      }).expect(200),
+      }).expect(201),
     );
     expect(again).toMatchObject({ created: 0, skipped: 2 });
     await T('post', '/fees/invoices/generate', A.owner.H, {

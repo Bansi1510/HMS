@@ -41,6 +41,17 @@ const StudentDocuments = lazy(() =>
 );
 const Allocations = lazy(() => import('./pages/allocation/Allocations'));
 const Deposits = lazy(() => import('./pages/allocation/Deposits'));
+const FeeCategories = lazy(() =>
+  import('./pages/finance/Pages').then((m) => ({ default: m.FeeCategories })),
+);
+const FeeStructures = lazy(() =>
+  import('./pages/finance/Pages').then((m) => ({ default: m.FeeStructures })),
+);
+const Expenses = lazy(() => import('./pages/finance/Pages').then((m) => ({ default: m.Expenses })));
+const Fines = lazy(() => import('./pages/finance/Pages').then((m) => ({ default: m.Fines })));
+const FeeInvoices = lazy(() => import('./pages/finance/Invoices'));
+const FeePayments = lazy(() => import('./pages/finance/Payments'));
+const MoneyLedger = lazy(() => import('./pages/finance/Ledger'));
 const RbacAudit = lazy(() => import('./pages/admin/RbacAudit'));
 
 const qc = new QueryClient({
@@ -311,6 +322,62 @@ function Routing() {
             element={
               <Guard perm="deposit.view">
                 <Deposits />
+              </Guard>
+            }
+          />
+          <Route
+            path="fees/categories"
+            element={
+              <Guard perm="fee_category.view">
+                <FeeCategories />
+              </Guard>
+            }
+          />
+          <Route
+            path="fees/structures"
+            element={
+              <Guard perm="fee_structure.view">
+                <FeeStructures />
+              </Guard>
+            }
+          />
+          <Route
+            path="fees/invoices"
+            element={
+              <Guard perm="fee_invoice.view">
+                <FeeInvoices />
+              </Guard>
+            }
+          />
+          <Route
+            path="fees/payments"
+            element={
+              <Guard perm="fee_payment.view">
+                <FeePayments />
+              </Guard>
+            }
+          />
+          <Route
+            path="fees/fines"
+            element={
+              <Guard perm="fine.view">
+                <Fines />
+              </Guard>
+            }
+          />
+          <Route
+            path="expenses"
+            element={
+              <Guard perm="expense.view">
+                <Expenses />
+              </Guard>
+            }
+          />
+          <Route
+            path="finance/ledger"
+            element={
+              <Guard perm="ledger.view">
+                <MoneyLedger />
               </Guard>
             }
           />
