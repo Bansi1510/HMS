@@ -229,7 +229,7 @@ export function Grid<T extends Record<string, any>>({
         <Paging
           enabled
           pageSize={paging ? paging.limit : undefined}
-          defaultPageSize={20}
+          defaultPageSize={10}
           pageIndex={paging ? paging.page - 1 : undefined}
           onPageIndexChange={(i: number) => paging && i + 1 !== paging.page && paging.onPage(i + 1)}
           onPageSizeChange={(n: number) => paging?.onLimit?.(n)}

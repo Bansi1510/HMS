@@ -41,43 +41,6 @@ const GROUPS = [
     ],
   },
   {
-    code: 'administration',
-    name: 'Administration',
-    icon: 'shield',
-    modules: [
-      m('role', 'Roles & Rights', '/admin/roles', [
-        'view',
-        'add',
-        'edit',
-        'delete',
-        'export',
-        'assign_permission',
-      ]),
-      m('user_role', 'User Roles', '/admin/user-roles', ['view', 'add', 'delete']),
-      m('audit_log', 'Audit Logs', '/admin/audit-logs', ['view', 'export']),
-      m('file', 'File Management', '/admin/files', ['view', 'add', 'delete']),
-      m('org_user', 'Users', '/admin/users', ['view', 'add', 'edit', 'delete']),
-    ],
-  },
-  {
-    code: 'subscription',
-    name: 'Subscription',
-    icon: 'credit-card',
-    modules: [
-      m('subscription', 'My Subscription', '/subscription', ['view', 'add', 'edit', 'cancel']),
-      m('subscription_invoice', 'Subscription Invoices', '/subscription/invoices', [
-        'view',
-        'print',
-        'export',
-      ]),
-      m('subscription_payment', 'Subscription Payments', '/subscription/payments', [
-        'view',
-        'add',
-        'export',
-      ]),
-    ],
-  },
-  {
     code: 'infrastructure',
     name: 'Hostel Infrastructure',
     icon: 'building',
@@ -191,6 +154,15 @@ const GROUPS = [
     ],
   },
   {
+    code: 'maintenance',
+    name: 'Maintenance',
+    icon: 'wrench',
+    modules: [
+      m('complaint', 'Complaints', '/complaints', [...STD, 'cancel']),
+      m('maintenance_request', 'Maintenance', '/maintenance', [...STD, 'approve', 'cancel']),
+    ],
+  },
+  {
     code: 'staff',
     name: 'Staff',
     icon: 'id-card',
@@ -203,15 +175,6 @@ const GROUPS = [
         'export',
       ]),
       m('salary', 'Salary', '/staff/salary', [...STD, 'approve']),
-    ],
-  },
-  {
-    code: 'maintenance',
-    name: 'Maintenance',
-    icon: 'wrench',
-    modules: [
-      m('complaint', 'Complaints', '/complaints', [...STD, 'cancel']),
-      m('maintenance_request', 'Maintenance', '/maintenance', [...STD, 'approve', 'cancel']),
     ],
   },
   {
@@ -235,6 +198,43 @@ const GROUPS = [
     name: 'Reports',
     icon: 'chart',
     modules: [m('report', 'Reports', '/reports', ['view', 'export', 'print'])],
+  },
+  {
+    code: 'administration',
+    name: 'Administration',
+    icon: 'shield',
+    modules: [
+      m('role', 'Roles & Rights', '/admin/roles', [
+        'view',
+        'add',
+        'edit',
+        'delete',
+        'export',
+        'assign_permission',
+      ]),
+      m('user_role', 'User Roles', '/admin/user-roles', ['view', 'add', 'delete']),
+      m('audit_log', 'Audit Logs', '/admin/audit-logs', ['view', 'export']),
+      m('file', 'File Management', '/admin/files', ['view', 'add', 'delete']),
+      m('org_user', 'Users', '/admin/users', ['view', 'add', 'edit', 'delete']),
+    ],
+  },
+  {
+    code: 'subscription',
+    name: 'Subscription',
+    icon: 'credit-card',
+    modules: [
+      m('subscription', 'My Subscription', '/subscription', ['view', 'add', 'edit', 'cancel']),
+      m('subscription_invoice', 'Subscription Invoices', '/subscription/invoices', [
+        'view',
+        'print',
+        'export',
+      ]),
+      m('subscription_payment', 'Subscription Payments', '/subscription/payments', [
+        'view',
+        'add',
+        'export',
+      ]),
+    ],
   },
   {
     code: 'master',

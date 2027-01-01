@@ -37,6 +37,27 @@
   --secondary: 37 99 235;
 }
 
+[data-theme-color='teal'] {
+  --primary: 13 148 136;
+  --secondary: 20 184 166;
+}
+[data-theme-color='orange'] {
+  --primary: 234 88 12;
+  --secondary: 249 115 22;
+}
+[data-theme-color='red'] {
+  --primary: 220 38 38;
+  --secondary: 239 68 68;
+}
+[data-theme-color='pink'] {
+  --primary: 219 39 119;
+  --secondary: 236 72 153;
+}
+[data-theme-color='indigo'] {
+  --primary: 79 70 229;
+  --secondary: 99 102 241;
+}
+
 [data-layout-mode='dark'] {
   --page: 26 29 33;
   --card: 41 46 50;
@@ -209,7 +230,11 @@ html[data-support] main {
     transform: rotate(360deg);
   }
 }
+.hms-spinner {
+  overflow: visible;
+}
 .hms-spinner .hms-ring {
+  transform-box: view-box;
   transform-origin: 12px 12px;
   animation: hms-spin 1.2s linear infinite;
 }

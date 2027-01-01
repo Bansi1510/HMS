@@ -19,6 +19,7 @@ const Catalogue = lazy(() => import('./pages/catalogue/Catalogue'));
 const MenuOrder = lazy(() => import('./pages/admin/MenuOrder'));
 const Branches = lazy(() => import('./pages/admin/Branches'));
 const Users = lazy(() => import('./pages/admin/Users'));
+const Settings = lazy(() => import('./pages/admin/Settings'));
 const OrgProfile = lazy(() => import('./pages/admin/OrgProfile'));
 const Account = lazy(() => import('./pages/admin/Account'));
 const Subscription = lazy(() => import('./pages/subscription/Subscription'));
@@ -193,6 +194,14 @@ function Routing() {
             element={
               <Guard perm="organization.view">
                 <OrgProfile />
+              </Guard>
+            }
+          />
+          <Route
+            path="admin/settings"
+            element={
+              <Guard perm="org_setting.view">
+                <Settings />
               </Guard>
             }
           />

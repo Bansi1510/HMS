@@ -16,12 +16,14 @@ export const Spinner = ({ className = '', size = 26 }: { className?: string; siz
     role="status"
     aria-label="Loading"
   >
-    <circle className="hms-ring" cx="12" cy="12" r="11" strokeDasharray="16 50" opacity="0.9" />
-    <path
-      transform="translate(12 12) scale(1.22) translate(-12 -12.3)"
-      className="hms-building"
-      d="M8 18V7l4-2.5L16 7v11M6 18h12M10.5 18v-3h3v3M10.5 9.5h.01M13.5 9.5h.01M10.5 12.2h.01M13.5 12.2h.01"
-    />
+    <circle cx="12" cy="12" r="10" opacity="0.18" />
+    <circle className="hms-ring" cx="12" cy="12" r="10" strokeDasharray="15 48" />
+    <g transform="translate(0 0.9) scale(0.86) translate(1.67 1.67)">
+      <path
+        className="hms-building"
+        d="M8 18V7l4-2.5L16 7v11M6 18h12M10.5 18v-3h3v3M10.5 9.5h.01M13.5 9.5h.01M10.5 12.2h.01M13.5 12.2h.01"
+      />
+    </g>
   </svg>
 );
 export const Skeleton = ({ rows = 5 }: { rows?: number }) => (

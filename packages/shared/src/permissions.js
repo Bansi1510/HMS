@@ -38,6 +38,7 @@ const IMPLEMENTED_MODULES = new Set([
   'role',
   'user_role',
   'menu_order',
+  'org_setting',
   'organization',
   'branch',
   'org_user',

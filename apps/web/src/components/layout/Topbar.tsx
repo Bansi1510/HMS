@@ -151,13 +151,7 @@ function OrgSwitcher() {
     </div>
   );
 }
-export function Topbar({
-  onMobileMenu,
-  onCustomizer,
-}: {
-  onMobileMenu: () => void;
-  onCustomizer: () => void;
-}) {
+export function Topbar({ onMobileMenu }: { onMobileMenu: () => void }) {
   const { logout } = useAuth();
   const { theme, set } = useTheme();
   const nav = useNavigate();
@@ -200,8 +194,9 @@ export function Topbar({
         </button>
         <button
           className="rounded p-2 hover:bg-black/5"
-          aria-label="Open theme customizer"
-          onClick={onCustomizer}
+          aria-label="Theme settings"
+          title="Theme settings"
+          onClick={() => nav('/admin/settings')}
         >
           <Icon name="palette" />
         </button>

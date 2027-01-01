@@ -5,14 +5,35 @@ export interface ThemeSettings {
   sidebar: 'light' | 'dark' | 'gradient' | 'gradient-2';
   sidebarSize: 'lg' | 'md' | 'sm';
   topbar: 'light' | 'dark';
-  themeColor: 'default' | 'green' | 'purple' | 'blue';
+  themeColor: ThemeColor;
+  /** Hex colour used when themeColor is 'custom'. */
+  customColor: string;
 }
+export type ThemeColor =
+  | 'default'
+  | 'green'
+  | 'purple'
+  | 'blue'
+  | 'teal'
+  | 'orange'
+  | 'red'
+  | 'pink'
+  | 'indigo'
+  | 'custom';
 export const DEFAULT_THEME: ThemeSettings = {
   layoutMode: 'light',
   sidebar: 'light',
   sidebarSize: 'lg',
   topbar: 'light',
   themeColor: 'default',
+  customColor: '#2563eb',
+};
+
+const hexToRgb = (hex: string) => {
+  const m = /^#?([0-9a-f]{6})$/i.exec(hex);
+  if (!m) return null;
+  const n = parseInt(m[1], 16);
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
 };
 const KEY = 'hms.theme';
 const load = (): ThemeSettings => {
@@ -40,6 +61,14 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     el.setAttribute('data-sidebar-size', theme.sidebarSize);
     el.setAttribute('data-topbar', theme.topbar);
     el.setAttribute('data-theme-color', theme.themeColor);
+    const rgb = theme.themeColor === 'custom' ? hexToRgb(theme.customColor) : null;
+    if (rgb) {
+      el.style.setProperty('--primary', rgb.join(' '));
+      el.style.setProperty('--secondary', rgb.join(' '));
+    } else {
+      el.style.removeProperty('--primary');
+      el.style.removeProperty('--secondary');
+    }
     localStorage.setItem(KEY, JSON.stringify(theme));
   }, [theme]);
   const value: Ctx = {
