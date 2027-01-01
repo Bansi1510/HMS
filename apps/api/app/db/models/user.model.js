@@ -14,7 +14,11 @@ module.exports = (sequelize) =>
       username: DataTypes.STRING(40),
       passwordHash: { type: DataTypes.TEXT, field: 'password_hash' },
       passwordSetAt: { type: DataTypes.DATE, field: 'password_set_at' },
-      mustChangePassword: { type: DataTypes.BOOLEAN, defaultValue: false, field: 'must_change_password' },
+      mustChangePassword: {
+        type: DataTypes.BOOLEAN,
+        defaultValue: false,
+        field: 'must_change_password',
+      },
       failedLogins: { type: DataTypes.INTEGER, defaultValue: 0, field: 'failed_logins' },
       lockedUntil: { type: DataTypes.DATE, field: 'locked_until' },
       lastLoginAt: { type: DataTypes.DATE, field: 'last_login_at' },

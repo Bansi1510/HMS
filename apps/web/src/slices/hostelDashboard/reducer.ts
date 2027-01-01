@@ -15,15 +15,15 @@ const slice = createSlice({
   extraReducers: (b) =>
     b
       .addCase(fetchHostelDashboard.pending, (s, a) => {
-        if (s.forId !== a.meta.arg) s.data.data = null;
-        s.forId = a.meta.arg;
+        if (s.forId !== a.meta.arg.id) s.data.data = null;
+        s.forId = a.meta.arg.id;
         onPending(s.data);
       })
       .addCase(fetchHostelDashboard.fulfilled, (s, a) => {
-        if (s.forId === a.meta.arg) onFulfilled(s.data, a.payload);
+        if (s.forId === a.meta.arg.id) onFulfilled(s.data, a.payload);
       })
       .addCase(fetchHostelDashboard.rejected, (s, a) => {
-        if (s.forId === a.meta.arg) onRejected(s.data, a.payload);
+        if (s.forId === a.meta.arg.id) onRejected(s.data, a.payload);
       }),
 });
 export const selectHostelDashboard = (s: Record<string, any>) =>

@@ -29,10 +29,18 @@ module.exports = {
             { fields: ['amount'], where: { amount: { [Op.gt]: 0 } } },
             ['status', ['open', 'invoiced', 'waived']],
           ],
-          fks: [fk('student_id', 'students'), fk('hostel_id', 'hostels'), fk('invoice_id', 'fee_invoices')],
+          fks: [
+            fk('student_id', 'students'),
+            fk('hostel_id', 'hostels'),
+            fk('invoice_id', 'fee_invoices'),
+          ],
         },
       );
-      await h.index(qi, tx, 'fines', 'fines_student_idx', ['organization_id', 'student_id', 'status']);
+      await h.index(qi, tx, 'fines', 'fines_student_idx', [
+        'organization_id',
+        'student_id',
+        'status',
+      ]);
       await h.addUpdatedAtTrigger(qi, 'fines', tx);
       await h.enableTenantRls(qi, 'fines', tx);
     });

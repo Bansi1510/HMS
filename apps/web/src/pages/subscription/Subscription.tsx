@@ -431,6 +431,8 @@ function Overview() {
                             'finance',
                             'attendance',
                             'reports',
+                            'master',
+                            'settings',
                           ].includes(g),
                       )
                       .map((g) => (

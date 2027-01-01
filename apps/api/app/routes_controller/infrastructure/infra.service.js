@@ -3,6 +3,7 @@
 const plans = require('../billing/plan.service');
 const { notFound, unprocessable, forbidden, conflict } = require('../../../utils/lib/errors');
 const { page, like, unique, audit, scopeOf, needHostel } = require('../../helpers/tenantSql');
+const { assertNoDependents } = require('../../helpers/dependents');
 const { clean, inScope, Op, destroyRow, countBy } = require('../../helpers/query');
 const {
   sequelize,
@@ -104,6 +105,7 @@ async function updateFacility(ctx, id, d) {
   return facDto(f);
 }
 async function deleteFacility(ctx, id) {
+  await assertNoDependents(ctx, 'facility', id);
   await destroyRow(ctx, Facility, id, 'Not found');
   await audit(ctx, 'delete', 'facility', id);
   return { deleted: true };
@@ -178,8 +180,7 @@ async function updateRoomType(ctx, id, d) {
   return rtDto(r); // existing rooms keep their own capacity
 }
 async function deleteRoomType(ctx, id) {
-  if (await Room.count({ where: org(ctx, { roomTypeId: id }), ...t(ctx) }))
-    throw unprocessable('Rooms still use this room type');
+  await assertNoDependents(ctx, 'room_type', id);
   await destroyRow(ctx, RoomType, id, 'Not found');
   await audit(ctx, 'delete', 'room_type', id);
   return { deleted: true };
@@ -329,8 +330,7 @@ async function updateHostel(ctx, perms, id, d) {
   return getHostel(ctx, perms, id);
 }
 async function deleteHostel(ctx, id) {
-  if (await Building.count({ where: org(ctx, { hostelId: id }), ...t(ctx) }))
-    throw unprocessable("Remove the hostel's buildings first");
+  await assertNoDependents(ctx, 'hostel', id);
   await destroyRow(ctx, Hostel, id, 'Not found');
   await audit(ctx, 'delete', 'hostel', id);
   return { deleted: true };
@@ -425,8 +425,7 @@ async function deleteBuilding(ctx, perms, id) {
   const b = await buildingRow(ctx, id);
   if (!b) throw notFound('Building not found');
   needHostel(perms, 'building.delete', b.hostelId);
-  if (await Floor.count({ where: org(ctx, { buildingId: id }), ...t(ctx) }))
-    throw unprocessable("Remove the building's floors first");
+  await assertNoDependents(ctx, 'building', id);
   await destroyRow(ctx, Building, id, 'Not found');
   await audit(ctx, 'delete', 'building', id);
   return { deleted: true };
@@ -510,8 +509,7 @@ async function deleteFloor(ctx, perms, id) {
   const f = await floorRow(ctx, id);
   if (!f) throw notFound('Floor not found');
   needHostel(perms, 'floor.delete', f.hostelId);
-  if (await Room.count({ where: org(ctx, { floorId: id }), ...t(ctx) }))
-    throw unprocessable("Remove the floor's rooms first");
+  await assertNoDependents(ctx, 'floor', id);
   await destroyRow(ctx, Floor, id, 'Not found');
   await audit(ctx, 'delete', 'floor', id);
   return { deleted: true };
@@ -771,14 +769,7 @@ async function deleteRoom(ctx, perms, id) {
   const r = await roomRow(ctx, id);
   if (!r) throw notFound('Room not found');
   needHostel(perms, 'room.delete', r.hostel_id);
-  if (
-    await Bed.count({
-      where: org(ctx, { roomId: id, status: ['occupied', 'reserved'] }),
-      ...t(ctx),
-    })
-  )
-    throw unprocessable('Room has occupied or reserved beds');
-  await Bed.destroy({ where: org(ctx, { roomId: id }), ...t(ctx) });
+  await assertNoDependents(ctx, 'room', id);
   await destroyRow(ctx, Room, id, 'Not found');
   await audit(ctx, 'delete', 'room', id);
   return { deleted: true };
@@ -879,6 +870,7 @@ async function deleteBed(ctx, perms, id) {
   if (!b) throw notFound('Bed not found');
   needHostel(perms, 'bed.delete', b.hostelId);
   if (['occupied', 'reserved'].includes(b.status)) throw unprocessable(`Bed is ${b.status}`);
+  await assertNoDependents(ctx, 'bed', id);
   await destroyRow(ctx, Bed, id, 'Not found');
   await audit(ctx, 'delete', 'bed', id);
   return { deleted: true };

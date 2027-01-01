@@ -42,7 +42,9 @@ module.exports = {
         ['organization_id', 'hostel_id', 'status', h.desc('created_at')],
         { where: h.live },
       );
-      await h.index(qi, tx, 'visitors', 'visitor_student_idx', ['organization_id', 'student_id'], { where: h.live });
+      await h.index(qi, tx, 'visitors', 'visitor_student_idx', ['organization_id', 'student_id'], {
+        where: h.live,
+      });
       await h.addUpdatedAtTrigger(qi, 'visitors', tx);
       await h.enableTenantRls(qi, 'visitors', tx);
     });

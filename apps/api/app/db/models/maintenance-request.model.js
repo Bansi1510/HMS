@@ -1,0 +1,30 @@
+const { defineTenant, DataTypes: T } = require('./_define');
+module.exports = (sequelize) =>
+  defineTenant(
+    sequelize,
+    'MaintenanceRequest',
+    'maintenance_requests',
+    {
+      hostelId: T.UUID,
+      roomId: T.UUID,
+      complaintId: T.UUID,
+      assignedToStaffId: T.UUID,
+      requestNo: T.STRING(30),
+      category: T.STRING(20),
+      title: T.STRING(160),
+      description: T.TEXT,
+      priority: T.STRING(10),
+      status: T.STRING(12),
+      estimatedCost: T.DECIMAL(12, 2),
+      actualCost: T.DECIMAL(12, 2),
+      vendorName: T.STRING(120),
+      scheduledOn: T.DATEONLY,
+      completedOn: T.DATEONLY,
+      approvedBy: T.UUID,
+      approvedAt: T.DATE,
+      rejectReason: T.STRING(300),
+      cancelReason: T.STRING(300),
+      createdBy: T.UUID,
+    },
+    { soft: true },
+  );

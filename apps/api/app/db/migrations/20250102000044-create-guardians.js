@@ -12,7 +12,9 @@ module.exports = {
         address: text(),
         ...softTail,
       });
-      await h.index(qi, tx, 'guardians', 'guardians_mobile_idx', ['organization_id', 'mobile'], { where: h.live });
+      await h.index(qi, tx, 'guardians', 'guardians_mobile_idx', ['organization_id', 'mobile'], {
+        where: h.live,
+      });
       await h.addUpdatedAtTrigger(qi, 'guardians', tx);
       await h.enableTenantRls(qi, 'guardians', tx);
     });

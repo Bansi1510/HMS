@@ -1,3 +1,4 @@
+const { assertNoDependents } = require('../../helpers/dependents');
 const { Expense, Hostel } = require('../../db/models');
 const { notFound, unprocessable, forbidden } = require('../../../utils/lib/errors');
 const { page, like, audit, scopeOf } = require('../../helpers/tenantSql');
@@ -92,6 +93,7 @@ async function remove(ctx, perms, id) {
   const e = await must(ctx, id, true);
   needRow(perms, 'expense.delete', e.hostelId);
   if (e.status !== 'pending') throw unprocessable('Only a pending expense can be deleted');
+  await assertNoDependents(ctx, 'expense', id);
   await destroyRow(ctx, Expense, id, 'Expense not found');
   await audit(ctx, 'delete', 'expense', id, dto(e), null);
   return { id };

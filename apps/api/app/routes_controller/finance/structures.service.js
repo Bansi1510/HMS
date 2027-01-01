@@ -1,3 +1,4 @@
+const { assertNoDependents } = require('../../helpers/dependents');
 const { FeeStructure, FeeCategory, RoomType, Hostel } = require('../../db/models');
 const { notFound, unprocessable } = require('../../../utils/lib/errors');
 const { page, audit, scopeOf } = require('../../helpers/tenantSql');
@@ -120,6 +121,7 @@ async function update(ctx, perms, id, d) {
 async function remove(ctx, perms, id) {
   const s = await must(ctx, id);
   needRow(perms, 'fee_structure.delete', s.hostelId);
+  await assertNoDependents(ctx, 'fee_structure', id);
   await s.destroy(t(ctx));
   await audit(ctx, 'delete', 'fee_structure', id, dto(s), null);
   return { id };

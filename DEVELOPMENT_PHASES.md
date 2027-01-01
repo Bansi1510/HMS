@@ -16,9 +16,9 @@ Legend: [ ] pending, [~] in progress, [x] done & verified.
 - [x] Phase 11 — Fees, invoices, payments, allocations, refunds, fines, expenses, ledger, receipts
 - [x] Phase 12 — Attendance & leave
 - [x] Phase 13 — Mess & visitors (mess plans, weekly menu, subscriptions, meal attendance, visitor register; mess expenses, mess feedback and security incidents are catalogued but not built yet)
-- [ ] Phase 14 — Staff & payroll
-- [ ] Phase 15 — Complaints & maintenance
-- [ ] Phase 16 — Inventory & assets
+- [x] Phase 14 — Staff & payroll (staff, shifts, staff attendance, monthly salary slips with approve/pay/reverse; salary payouts are not yet posted to the expense ledger)
+- [x] Phase 15 — Complaints & maintenance (complaint tickets with timeline and status flow, maintenance work orders with approval and actual cost; no attachments yet, maintenance costs are not posted to the expense ledger)
+- [x] Phase 16 — Inventory & assets (items with an append-only stock ledger, vendors, purchase orders with receiving, assets with history; purchase costs are not posted to the expense ledger, no transfers between hostels)
 - [ ] Phase 17 — Notifications & announcements
 - [ ] Phase 18 — Reports & dashboards
 - [ ] Phase 19 — React Native app

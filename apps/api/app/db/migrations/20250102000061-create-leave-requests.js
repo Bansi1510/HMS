@@ -33,12 +33,26 @@ module.exports = {
           fks: [fk('hostel_id', 'hostels'), fk('student_id', 'students')],
         },
       );
-      await h.index(qi, tx, 'leave_requests', 'leave_student_idx', ['organization_id', 'student_id', 'from_date'], {
-        where: h.live,
-      });
-      await h.index(qi, tx, 'leave_requests', 'leave_hostel_idx', ['organization_id', 'hostel_id', 'status'], {
-        where: h.live,
-      });
+      await h.index(
+        qi,
+        tx,
+        'leave_requests',
+        'leave_student_idx',
+        ['organization_id', 'student_id', 'from_date'],
+        {
+          where: h.live,
+        },
+      );
+      await h.index(
+        qi,
+        tx,
+        'leave_requests',
+        'leave_hostel_idx',
+        ['organization_id', 'hostel_id', 'status'],
+        {
+          where: h.live,
+        },
+      );
       await h.addUpdatedAtTrigger(qi, 'leave_requests', tx);
       await h.enableTenantRls(qi, 'leave_requests', tx);
     });

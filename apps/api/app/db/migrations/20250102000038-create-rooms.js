@@ -32,11 +32,20 @@ module.exports = {
           ],
         },
       );
-      await h.index(qi, tx, 'rooms', 'rooms_no_uq', ['organization_id', 'hostel_id', h.lower('room_no')], {
-        unique: true,
+      await h.index(
+        qi,
+        tx,
+        'rooms',
+        'rooms_no_uq',
+        ['organization_id', 'hostel_id', h.lower('room_no')],
+        {
+          unique: true,
+          where: h.live,
+        },
+      );
+      await h.index(qi, tx, 'rooms', 'rooms_floor_idx', ['organization_id', 'floor_id'], {
         where: h.live,
       });
-      await h.index(qi, tx, 'rooms', 'rooms_floor_idx', ['organization_id', 'floor_id'], { where: h.live });
       await h.addUpdatedAtTrigger(qi, 'rooms', tx);
       await h.enableTenantRls(qi, 'rooms', tx);
     });

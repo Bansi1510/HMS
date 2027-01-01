@@ -43,15 +43,26 @@ module.exports = {
           ],
         },
       );
-      await h.index(qi, tx, 'students', 'students_adm_uq', ['organization_id', 'admission_no'], { unique: true });
+      await h.index(qi, tx, 'students', 'students_adm_uq', ['organization_id', 'admission_no'], {
+        unique: true,
+      });
       await h.index(qi, tx, 'students', 'students_mobile_uq', ['organization_id', 'mobile'], {
         unique: true,
         where: { deleted_at: null, mobile: { [Op.ne]: null } },
       });
-      await h.index(qi, tx, 'students', 'students_list_idx', ['organization_id', 'status', h.lower('full_name')], {
+      await h.index(
+        qi,
+        tx,
+        'students',
+        'students_list_idx',
+        ['organization_id', 'status', h.lower('full_name')],
+        {
+          where: h.live,
+        },
+      );
+      await h.index(qi, tx, 'students', 'students_hostel_idx', ['organization_id', 'hostel_id'], {
         where: h.live,
       });
-      await h.index(qi, tx, 'students', 'students_hostel_idx', ['organization_id', 'hostel_id'], { where: h.live });
       await h.addUpdatedAtTrigger(qi, 'students', tx);
       await h.enableTenantRls(qi, 'students', tx);
     });

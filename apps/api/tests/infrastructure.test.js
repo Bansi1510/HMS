@@ -167,7 +167,7 @@ describe('hierarchy and rules', () => {
   test('room type changes do not rewrite existing rooms; used types cannot be deleted', async () => {
     await T('patch', `/room-types/${a.rt.id}`, A.owner.H, { capacity: 4 }).expect(200);
     expect(data(await T('get', `/rooms/${room.id}`, A.owner.H)).capacity).toBe(4);
-    await T('delete', `/room-types/${a.rt.id}`, A.owner.H).expect(422);
+    await T('delete', `/room-types/${a.rt.id}`, A.owner.H).expect(409);
   });
   test('bulk create is all-or-nothing and pads numbers', async () => {
     const ok = await T('post', '/rooms/bulk', A.owner.H, {
@@ -211,7 +211,7 @@ describe('hierarchy and rules', () => {
     await sql(A, A.owner, "UPDATE beds SET status='occupied' WHERE id=:id", { id: b2.id }); // what the allocation module will do
     await T('patch', `/beds/${b2.id}`, A.owner.H, { status: 'maintenance' }).expect(422);
     await T('delete', `/beds/${b2.id}`, A.owner.H).expect(422);
-    await T('delete', `/rooms/${room.id}`, A.owner.H).expect(422);
+    await T('delete', `/rooms/${room.id}`, A.owner.H).expect(409);
     await T('patch', `/hostels/${a.hostel.id}`, A.owner.H, { type: 'girls' }).expect(422);
     await expect(
       sql(A, A.owner, 'UPDATE beds SET deleted_at = now() WHERE id=:id', { id: b2.id }),
@@ -220,9 +220,12 @@ describe('hierarchy and rules', () => {
     await sql(A, A.owner, "UPDATE beds SET status='available' WHERE id=:id", { id: b2.id });
   });
   test('deletes go leaf-first and are soft', async () => {
-    await T('delete', `/hostels/${a.hostel.id}`, A.owner.H).expect(422);
-    await T('delete', `/buildings/${a.building.id}`, A.owner.H).expect(422);
-    await T('delete', `/floors/${a.floor.id}`, A.owner.H).expect(422);
+    await T('delete', `/hostels/${a.hostel.id}`, A.owner.H).expect(409);
+    await T('delete', `/buildings/${a.building.id}`, A.owner.H).expect(409);
+    await T('delete', `/floors/${a.floor.id}`, A.owner.H).expect(409);
+    // beds go first, then the rooms that held them
+    for (const b of data(await T('get', '/beds?limit=100', A.owner.H)).rows)
+      await T('delete', `/beds/${b.id}`, A.owner.H).expect(200);
     for (const r of data(await T('get', '/rooms?limit=100', A.owner.H)).rows)
       await T('delete', `/rooms/${r.id}`, A.owner.H).expect(200);
     await T('delete', `/floors/${a.floor.id}`, A.owner.H).expect(200);

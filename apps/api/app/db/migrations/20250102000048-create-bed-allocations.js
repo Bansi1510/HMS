@@ -35,7 +35,9 @@ module.exports = {
             { fields: ['rent'], where: { rent: { [Op.gte]: 0 } } },
             {
               fields: ['end_date'],
-              where: { [Op.or]: [{ end_date: null }, { end_date: { [Op.gte]: literal('start_date') } }] },
+              where: {
+                [Op.or]: [{ end_date: null }, { end_date: { [Op.gte]: literal('start_date') } }],
+              },
             },
           ],
           fks: [
@@ -51,10 +53,17 @@ module.exports = {
         unique: true,
         where: liveStatus,
       });
-      await h.index(qi, tx, 'bed_allocations', 'alloc_student_live_uq', ['organization_id', 'student_id'], {
-        unique: true,
-        where: liveStatus,
-      });
+      await h.index(
+        qi,
+        tx,
+        'bed_allocations',
+        'alloc_student_live_uq',
+        ['organization_id', 'student_id'],
+        {
+          unique: true,
+          where: liveStatus,
+        },
+      );
       await h.index(qi, tx, 'bed_allocations', 'alloc_hostel_idx', [
         'organization_id',
         'hostel_id',

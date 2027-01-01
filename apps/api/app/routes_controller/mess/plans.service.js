@@ -1,3 +1,4 @@
+const { assertNoDependents } = require('../../helpers/dependents');
 const { MessPlan, MessSubscription } = require('../../db/models');
 const { notFound, unprocessable } = require('../../../utils/lib/errors');
 const { page, like, audit, scopeOf, needHostel, unique } = require('../../helpers/tenantSql');
@@ -113,14 +114,7 @@ async function update(ctx, perms, id, d) {
 async function remove(ctx, perms, id) {
   const p = await must(ctx, id, true);
   needHostel(perms, 'mess_plan.delete', p.hostelId);
-  const n = await MessSubscription.count({
-    where: { organizationId: ctx.organizationId, planId: id, status: RUNNING },
-    ...t(ctx),
-  });
-  if (n)
-    throw unprocessable(
-      'Students are still subscribed to this plan; end their subscriptions first',
-    );
+  await assertNoDependents(ctx, 'mess_plan', id, p.name);
   await destroyRow(ctx, MessPlan, id, 'Mess plan not found');
   await audit(ctx, 'delete', 'mess_plan', id, { name: p.name }, null);
   return { id };

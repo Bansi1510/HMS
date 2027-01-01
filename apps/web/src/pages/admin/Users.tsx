@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
+import Select from '../../components/ui/Select';
+import { usePageSize } from '../../hooks/usePageSize';
 import { Grid } from '../../components/ui/Grid';
 import { useAppDispatch, useAppSelector } from '../../store/hooks';
 import {
@@ -17,15 +19,7 @@ import { failureError } from '../../service/failure';
 import { useAuth } from '../../lib/auth';
 import { useToast } from '../../components/ui/Toast';
 import { Modal } from '../../components/ui/Modal';
-import {
-  Badge,
-  Empty,
-  ErrorState,
-  Field,
-  PageHeader,
-  Pagination,
-  Skeleton,
-} from '../../components/ui/Common';
+import { Badge, Empty, ErrorState, Field, PageHeader, Skeleton } from '../../components/ui/Common';
 import { Icon } from '../../components/ui/Icon';
 
 interface Member {
@@ -41,11 +35,12 @@ export default function Users() {
   const { toast } = useToast();
   const dispatch = useAppDispatch();
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = usePageSize();
   const [search, setSearch] = useState('');
   const q = useAppSelector(selectMembers);
   const loadMembers = useCallback(
-    () => void dispatch(fetchMembers({ page, limit: 10, q: search })),
-    [dispatch, page, search],
+    () => void dispatch(fetchMembers({ page, limit: pageSize, q: search })),
+    [dispatch, pageSize, page, search],
   );
   useEffect(loadMembers, [loadMembers]);
   const roleList = useAppSelector(selectRoles);
@@ -212,12 +207,13 @@ export default function Users() {
                   ),
                 },
               ]}
-            />
-            <Pagination
-              page={q.data.meta!.page}
-              limit={q.data.meta!.limit}
-              total={q.data.meta!.total}
-              onPage={setPage}
+              paging={{
+                onLimit: setPageSize,
+                page: q.data.meta!.page,
+                limit: q.data.meta!.limit,
+                total: q.data.meta!.total,
+                onPage: setPage,
+              }}
             />
           </>
         )}
@@ -258,7 +254,7 @@ export default function Users() {
         </Field>
         {can('user_role.add') && (
           <Field label="Initial role">
-            <select
+            <Select
               className="input"
               value={f.roleId}
               onChange={(e) => setF({ ...f, roleId: e.target.value })}
@@ -271,7 +267,7 @@ export default function Users() {
                     {r.name}
                   </option>
                 ))}
-            </select>
+            </Select>
           </Field>
         )}
         <p className="text-xs text-muted">The person signs in with an OTP sent to this number.</p>
@@ -306,7 +302,7 @@ export default function Users() {
         )}
         {can('user_role.add') && (
           <div className="flex gap-2">
-            <select
+            <Select
               className="input"
               aria-label="Role to assign"
               value={pick}
@@ -318,7 +314,7 @@ export default function Users() {
                   {r.name}
                 </option>
               ))}
-            </select>
+            </Select>
             <button className="btn-primary" disabled={!pick || assign.pending} onClick={doAssign}>
               Assign
             </button>

@@ -387,7 +387,7 @@ describe('transfer', () => {
       status: 'inactive',
       reason: 'Medical leave',
     }).expect(200);
-    await T('delete', `/students/${act.student_id}`, A.owner.H).expect(422); // still holds a bed
+    await T('delete', `/students/${act.student_id}`, A.owner.H).expect(409); // still holds a bed
   });
   test('infrastructure refuses to remove or park beds that are in use', async () => {
     const act = (
@@ -395,7 +395,7 @@ describe('transfer', () => {
     ).body.data.rows.find((x) => x.hostel_name === 'Hostel GIRLS');
     await T('patch', `/beds/${act.bed_id}`, A.owner.H, { status: 'maintenance' }).expect(422);
     await T('delete', `/beds/${act.bed_id}`, A.owner.H).expect(422);
-    await T('delete', `/rooms/${act.room_id}`, A.owner.H).expect(422);
+    await T('delete', `/rooms/${act.room_id}`, A.owner.H).expect(409);
   });
 });
 

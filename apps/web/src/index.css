@@ -113,8 +113,42 @@ h6 {
   .btn-sm {
     @apply px-2 py-1 text-xs;
   }
+  .btn-icon {
+    @apply inline-flex h-7 w-7 items-center justify-center p-0;
+  }
   .input {
     @apply w-full rounded border border-line bg-card px-3 py-1.5 text-[13px] text-ink placeholder:text-muted focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary/40 disabled:bg-page;
+  }
+  .hms-select {
+    @apply flex cursor-pointer items-center justify-between gap-2 text-left;
+  }
+  .hms-select:disabled {
+    @apply cursor-not-allowed bg-page opacity-70;
+  }
+  .hms-select-chev {
+    @apply shrink-0 text-muted transition-transform;
+  }
+  .hms-select.is-open {
+    @apply border-primary ring-1 ring-primary/40;
+  }
+  .hms-select.is-open .hms-select-chev {
+    @apply rotate-180 text-primary;
+  }
+  .hms-select-list {
+    @apply fixed z-[1090] max-h-64 overflow-auto rounded-md border border-line bg-card py-1 text-[13px] shadow-card;
+    box-shadow: 0 10px 28px rgb(15 23 42 / 0.16);
+  }
+  .hms-select-opt {
+    @apply flex cursor-pointer items-center justify-between gap-3 px-3 py-1.5 text-ink;
+  }
+  .hms-select-opt.is-hi {
+    @apply bg-primary/10;
+  }
+  .hms-select-opt.is-sel {
+    @apply font-semibold text-primary;
+  }
+  .hms-select-opt.is-dis {
+    @apply cursor-not-allowed opacity-50;
   }
   .label {
     @apply mb-1 block text-xs font-medium text-heading;
@@ -185,4 +219,104 @@ html[data-support] main {
 }
 button .hms-spinner {
   color: inherit;
+}
+
+/* Icons: every <Icon> loops a gentle animation (float / sway / pulse / hop); hover speeds it up. */
+.hms-icon path {
+  transform-box: view-box;
+  transform-origin: 12px 12px;
+  animation-duration: 2.8s;
+  animation-timing-function: ease-in-out;
+  animation-iteration-count: infinite;
+}
+.hms-ic-0 path {
+  animation-name: hms-float;
+}
+.hms-ic-1 path {
+  animation-name: hms-sway;
+  animation-duration: 3.2s;
+}
+.hms-ic-2 path {
+  animation-name: hms-pulse;
+  animation-duration: 2.4s;
+}
+.hms-ic-3 path {
+  animation-name: hms-hop;
+  animation-duration: 3s;
+}
+button:hover .hms-icon path,
+a:hover .hms-icon path,
+li:hover > * > .hms-icon path,
+.hms-icon:hover path {
+  animation-duration: 0.9s;
+}
+@keyframes hms-float {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-2px);
+  }
+}
+@keyframes hms-sway {
+  0%,
+  100% {
+    transform: rotate(-7deg);
+  }
+  50% {
+    transform: rotate(7deg);
+  }
+}
+@keyframes hms-pulse {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.14);
+  }
+}
+@keyframes hms-hop {
+  0%,
+  60%,
+  100% {
+    transform: translateY(0);
+  }
+  75% {
+    transform: translateY(-2.5px);
+  }
+  88% {
+    transform: translateY(0.5px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hms-icon path {
+    animation: none !important;
+  }
+}
+
+/* Thin, theme-matched scrollbars everywhere (sidebar, lists, modals) */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgb(var(--muted) / 0.45) transparent;
+}
+*::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+*::-webkit-scrollbar-thumb {
+  background: rgb(var(--muted) / 0.4);
+  border-radius: 999px;
+}
+*::-webkit-scrollbar-thumb:hover {
+  background: rgb(var(--muted) / 0.75);
+}
+*::-webkit-scrollbar-button {
+  display: none;
+  width: 0;
+  height: 0;
 }

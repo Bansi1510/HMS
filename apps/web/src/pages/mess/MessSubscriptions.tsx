@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
+import Select from '../../components/ui/Select';
+import { usePageSize } from '../../hooks/usePageSize';
 import { Grid } from '../../components/ui/Grid';
 import { useAppDispatch, useAppSelector } from '../../store/hooks';
 import { fetchMessPlanOptions } from '../../slices/messPlan/thunk';
@@ -18,7 +20,6 @@ import {
   ErrorState,
   Field,
   PageHeader,
-  Pagination,
   Skeleton,
   Spinner,
   errMsg,
@@ -80,7 +81,7 @@ function AddSub({ onClose, onDone }: { onClose: () => void; onDone: () => void }
         />
       </Field>
       <Field label="Plan" required>
-        <select
+        <Select
           className="input"
           aria-label="Plan"
           value={planId}
@@ -93,7 +94,7 @@ function AddSub({ onClose, onDone }: { onClose: () => void; onDone: () => void }
               {p.name} · {inr(p.monthly_price)}
             </option>
           ))}
-        </select>
+        </Select>
       </Field>
       <Field label="Starts on" required>
         <input
@@ -112,13 +113,14 @@ export default function MessSubscriptions() {
   const { toast } = useToast();
   const dispatch = useAppDispatch();
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = usePageSize();
   const [status, setStatus] = useState('active');
   const [search, setSearch] = useState('');
   const [adding, setAdding] = useState(false);
   const q = useAppSelector(selectMessSubscriptions);
   const refresh = useCallback(
-    () => void dispatch(fetchMessSubscriptions({ page, limit: 10, status, q: search })),
-    [dispatch, page, status, search],
+    () => void dispatch(fetchMessSubscriptions({ page, limit: pageSize, status, q: search })),
+    [dispatch, pageSize, page, status, search],
   );
   useEffect(refresh, [refresh]);
   const [moving, setMoving] = useState(false);
@@ -158,7 +160,7 @@ export default function MessSubscriptions() {
               setPage(1);
             }}
           />
-          <select
+          <Select
             className="input max-w-[11rem]"
             aria-label="Status"
             value={status}
@@ -173,7 +175,7 @@ export default function MessSubscriptions() {
                 {s[0].toUpperCase() + s.slice(1)}
               </option>
             ))}
-          </select>
+          </Select>
         </Bar>
         {q.status === 'idle' || (q.status === 'loading' && !q.data.rows.length) ? (
           <Skeleton />
@@ -248,12 +250,13 @@ export default function MessSubscriptions() {
                     ),
                 },
               ]}
-            />
-            <Pagination
-              page={q.data.meta!.page}
-              limit={q.data.meta!.limit}
-              total={q.data.meta!.total}
-              onPage={setPage}
+              paging={{
+                onLimit: setPageSize,
+                page: q.data.meta!.page,
+                limit: q.data.meta!.limit,
+                total: q.data.meta!.total,
+                onPage: setPage,
+              }}
             />
           </>
         )}

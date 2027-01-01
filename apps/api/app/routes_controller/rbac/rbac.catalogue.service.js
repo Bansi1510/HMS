@@ -7,6 +7,7 @@ const {
 } = require('../../db/models');
 const { isRegistered, isReserved, RESERVED_PREFIXES } = require('@hms/shared');
 const { notFound, badRequest, conflict, unprocessable } = require('../../../utils/lib/errors');
+const { assertNoDependents } = require('../../helpers/dependents');
 
 const audit = (ctx, action, entity, entityId, before, after) =>
   RbacAuditLog.create(
@@ -161,6 +162,7 @@ async function update(ctx, kind, id, patch) {
 async function deactivate(ctx, kind, id) {
   const row = await getOwn(ctx, kind, id);
   if (!row.isActive) return plain(row);
+  await assertNoDependents(ctx, `permission_${kind}`, id, row.name);
   await row.update({ isActive: false }, { transaction: ctx.transaction });
   await audit(ctx, 'deactivate', `permission_${kind}`, id, { isActive: true }, { isActive: false });
   return plain(row);

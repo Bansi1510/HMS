@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
+import Select from '../../components/ui/Select';
+import { usePageSize } from '../../hooks/usePageSize';
 import { Grid } from '../../components/ui/Grid';
 import { useAppDispatch, useAppSelector } from '../../store/hooks';
 import { collectPayment, fetchPayments, refundPayment } from '../../slices/payment/thunk';
@@ -12,7 +14,6 @@ import {
   ErrorState,
   Field,
   PageHeader,
-  Pagination,
   Skeleton,
   Spinner,
   errMsg,
@@ -104,11 +105,11 @@ export function CollectModal({
       </Field>
       <div className="grid gap-x-3 sm:grid-cols-2">
         <Field label="Mode">
-          <select className="input" value={mode} onChange={(e) => setMode(e.target.value)}>
+          <Select className="input" value={mode} onChange={(e) => setMode(e.target.value)}>
             {MODES.map((m) => (
               <option key={m}>{m}</option>
             ))}
-          </select>
+          </Select>
         </Field>
         <Field label="Reference">
           <input
@@ -195,6 +196,7 @@ export default function Payments() {
   const { can } = useAuth();
   const dispatch = useAppDispatch();
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = usePageSize();
   const [search, setSearch] = useState('');
   const [kind, setKind] = useState('');
   const [from, setFrom] = useState('');
@@ -203,8 +205,8 @@ export default function Payments() {
   const [refund, setRefund] = useState<any>(null);
   const list = useAppSelector(selectPayments);
   const load = useCallback(
-    () => void dispatch(fetchPayments({ page, limit: 10, q: search, kind, from, to })),
-    [dispatch, page, search, kind, from, to],
+    () => void dispatch(fetchPayments({ page, limit: pageSize, q: search, kind, from, to })),
+    [dispatch, pageSize, page, search, kind, from, to],
   );
   useEffect(load, [load]);
   const refresh = load;
@@ -233,7 +235,7 @@ export default function Payments() {
               setPage(1);
             }}
           />
-          <select
+          <Select
             className="input max-w-[10rem]"
             aria-label="Type"
             value={kind}
@@ -245,7 +247,7 @@ export default function Payments() {
             <option value="">Payments & refunds</option>
             <option value="payment">Payments</option>
             <option value="refund">Refunds</option>
-          </select>
+          </Select>
           <input
             className="input max-w-[10rem]"
             type="date"
@@ -334,12 +336,13 @@ export default function Payments() {
                   ),
                 },
               ]}
-            />
-            <Pagination
-              page={list.data.meta!.page}
-              limit={list.data.meta!.limit}
-              total={list.data.meta!.total}
-              onPage={setPage}
+              paging={{
+                onLimit: setPageSize,
+                page: list.data.meta!.page,
+                limit: list.data.meta!.limit,
+                total: list.data.meta!.total,
+                onPage: setPage,
+              }}
             />
           </>
         )}

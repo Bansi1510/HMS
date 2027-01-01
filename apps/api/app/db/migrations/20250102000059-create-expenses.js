@@ -30,9 +30,16 @@ module.exports = {
           fks: [{ fields: ['organization_id', 'hostel_id'], table: 'hostels' }],
         },
       );
-      await h.index(qi, tx, 'expenses', 'expenses_list_idx', ['organization_id', 'hostel_id', h.desc('expense_date')], {
-        where: h.live,
-      });
+      await h.index(
+        qi,
+        tx,
+        'expenses',
+        'expenses_list_idx',
+        ['organization_id', 'hostel_id', h.desc('expense_date')],
+        {
+          where: h.live,
+        },
+      );
       await h.addUpdatedAtTrigger(qi, 'expenses', tx);
       await h.enableTenantRls(qi, 'expenses', tx);
     });

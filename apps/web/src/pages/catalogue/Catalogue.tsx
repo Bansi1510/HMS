@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { DeleteDialog } from '../../components/ui/DeleteDialog';
+import Select from '../../components/ui/Select';
 import { Grid } from '../../components/ui/Grid';
 import { useAppDispatch, useAppSelector } from '../../store/hooks';
 import {
@@ -13,9 +15,10 @@ import { failureError } from '../../service/failure';
 import type { CatalogueKind } from '../../service/catalogue.service';
 import { useAuth } from '../../lib/auth';
 import { useToast } from '../../components/ui/Toast';
-import { Modal, Confirm } from '../../components/ui/Modal';
+import { Modal } from '../../components/ui/Modal';
 import { Badge, Empty, ErrorState, Field, PageHeader, Skeleton } from '../../components/ui/Common';
-import { Icon, iconNames } from '../../components/ui/Icon';
+import { Icon } from '../../components/ui/Icon';
+import { IconPicker } from '../../components/ui/IconPicker';
 
 export type Kind = CatalogueKind;
 interface Right {
@@ -109,7 +112,6 @@ export default function Catalogue({ initial = 'group' }: { initial?: Kind }) {
     );
   };
   const save = useAction();
-  const deact = useAction();
   const reactivate = useAction();
   const move = useAction();
   const doSave = () => {
@@ -146,16 +148,6 @@ export default function Catalogue({ initial = 'group' }: { initial?: Kind }) {
     setForm(null);
     refresh();
   };
-  const doDeact = () =>
-    deact.run(
-      deactivateCatalogueItem({ kind: del!.kind, id: del!.row.id }),
-      () => {
-        toast('success', 'Deactivated');
-        setDel(null);
-        refresh();
-      },
-      () => setDel(null),
-    );
   const doReactivate = (kind: Kind, row: any) =>
     reactivate.run(saveCatalogueItem({ kind, id: row.id, body: { isActive: true } }), () => {
       toast('success', 'Activated');
@@ -251,7 +243,7 @@ export default function Catalogue({ initial = 'group' }: { initial?: Kind }) {
             ))}
           </div>
           {tab !== 'group' && (
-            <select
+            <Select
               className="input w-48"
               aria-label="Filter by group"
               value={gid}
@@ -266,10 +258,10 @@ export default function Catalogue({ initial = 'group' }: { initial?: Kind }) {
                   {g.name}
                 </option>
               ))}
-            </select>
+            </Select>
           )}
           {tab === 'right' && (
-            <select
+            <Select
               className="input w-48"
               aria-label="Filter by module"
               value={mid}
@@ -281,7 +273,7 @@ export default function Catalogue({ initial = 'group' }: { initial?: Kind }) {
                   {m.name}
                 </option>
               ))}
-            </select>
+            </Select>
           )}
         </div>
         {firstLoad(q, q.data.length > 0) ? (
@@ -443,7 +435,7 @@ export default function Catalogue({ initial = 'group' }: { initial?: Kind }) {
           <>
             {form.kind === 'module' && (
               <Field label="Group" required>
-                <select
+                <Select
                   className="input"
                   value={v.groupId}
                   onChange={(e) => setV({ ...v, groupId: e.target.value })}
@@ -453,12 +445,12 @@ export default function Catalogue({ initial = 'group' }: { initial?: Kind }) {
                       {g.name}
                     </option>
                   ))}
-                </select>
+                </Select>
               </Field>
             )}
             {form.kind === 'right' && !form.row && (
               <Field label="Module" required>
-                <select
+                <Select
                   className="input"
                   value={v.moduleId}
                   onChange={(e) => setV({ ...v, moduleId: e.target.value })}
@@ -470,7 +462,7 @@ export default function Catalogue({ initial = 'group' }: { initial?: Kind }) {
                         {m.name}
                       </option>
                     ))}
-                </select>
+                </Select>
               </Field>
             )}
             {!form.row && (
@@ -500,16 +492,7 @@ export default function Catalogue({ initial = 'group' }: { initial?: Kind }) {
             </Field>
             {form.kind !== 'right' && (
               <Field label="Icon">
-                <select
-                  className="input"
-                  value={v.icon}
-                  onChange={(e) => setV({ ...v, icon: e.target.value })}
-                >
-                  <option value="">Default</option>
-                  {iconNames.map((n) => (
-                    <option key={n}>{n}</option>
-                  ))}
-                </select>
+                <IconPicker value={v.icon} onChange={(icon) => setV({ ...v, icon })} />
               </Field>
             )}
             {form.kind === 'module' && (
@@ -541,14 +524,15 @@ export default function Catalogue({ initial = 'group' }: { initial?: Kind }) {
           </>
         )}
       </Modal>
-      <Confirm
-        open={!!del}
-        danger
-        title={`Deactivate ${del?.kind}`}
-        message={`Deactivate “${del?.row.name}”? It disappears from menus and role trees; existing history is kept.`}
-        confirmText="Deactivate"
-        busy={deact.pending}
-        onConfirm={doDeact}
+      <DeleteDialog
+        target={del ? { id: del.row.id, name: String(del?.row.name ?? '') } : null}
+        entity={`permission_${del?.kind}`}
+        singular={del?.kind ?? 'item'}
+        onDelete={(id) => dispatch(deactivateCatalogueItem({ kind: del!.kind, id })).unwrap()}
+        onDeleted={() => {
+          toast('success', 'Deactivated');
+          refresh();
+        }}
         onClose={() => setDel(null)}
       />
     </>

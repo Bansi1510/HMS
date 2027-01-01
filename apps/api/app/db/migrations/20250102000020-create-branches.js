@@ -27,10 +27,17 @@ module.exports = {
         },
         { checks: [['status', ['active', 'inactive']]], uniques: [['organization_id', 'id']] },
       );
-      await h.index(qi, tx, 'branches', 'branches_org_code_uq', ['organization_id', h.lower('code')], {
-        unique: true,
-        where: h.live,
-      });
+      await h.index(
+        qi,
+        tx,
+        'branches',
+        'branches_org_code_uq',
+        ['organization_id', h.lower('code')],
+        {
+          unique: true,
+          where: h.live,
+        },
+      );
       await h.addUpdatedAtTrigger(qi, 'branches', tx);
       await h.enableTenantRls(qi, 'branches', tx);
     });

@@ -46,29 +46,65 @@ function RegisteredHostels() {
       ) : !q.data.rows.length ? (
         <p className="text-muted">No hostels registered yet.</p>
       ) : (
-        <ul className="divide-y divide-line">
-          {q.data.rows.map((h: any) => {
-            const usable = h.total_beds - h.maintenance;
-            const p = usable ? Math.round(((h.occupied + h.reserved) / usable) * 100) : 0;
-            return (
-              <li key={h.id} className="flex flex-wrap items-center gap-3 py-2">
-                <span className="min-w-0 flex-1">
-                  <b className="text-heading">{h.name}</b> <Badge tone="muted">{h.type}</Badge>
-                  <br />
-                  <span className="text-xs text-muted">
-                    {h.organization_name} · {h.total_beds} beds · {p}% occupied
-                  </span>
-                </span>
-                <div className="w-28">
-                  <Meter pct={p} color={pctTone(p)} />
-                </div>
-                {h.organization_status === 'active' && (
-                  <EnterOrganization id={h.organization_id} name={h.organization_name} />
-                )}
-              </li>
-            );
-          })}
-        </ul>
+        <Grid
+          label="Registered hostels"
+          rows={q.data.rows}
+          columns={[
+            {
+              key: '_actions',
+              title: 'Actions',
+              sortable: false,
+              fixed: 'right',
+              width: 110,
+              render: (h: any) =>
+                h.organization_status === 'active' ? (
+                  <div className="flex gap-1">
+                    <EnterOrganization id={h.organization_id} name={h.organization_name} />
+                  </div>
+                ) : null,
+            },
+            {
+              key: 'name',
+              title: 'Hostel',
+              minWidth: 160,
+              render: (h: any) => (
+                <>
+                  <b className="text-heading">{h.name}</b>
+                  <div className="text-xs text-muted">{h.code}</div>
+                </>
+              ),
+            },
+            { key: 'organization_name', title: 'Organization', minWidth: 160 },
+            {
+              key: 'type',
+              title: 'Type',
+              render: (h: any) => <Badge tone="muted">{h.type}</Badge>,
+            },
+            {
+              key: 'total_beds',
+              title: 'Beds',
+              align: 'right',
+              dataType: 'number',
+            },
+            {
+              key: 'occupied',
+              title: 'Occupancy',
+              minWidth: 150,
+              render: (h: any) => {
+                const usable = h.total_beds - h.maintenance;
+                const p = usable ? Math.round(((h.occupied + h.reserved) / usable) * 100) : 0;
+                return (
+                  <div className="flex items-center gap-2">
+                    <div className="w-24">
+                      <Meter pct={p} color={pctTone(p)} />
+                    </div>
+                    <span className="text-xs text-muted">{p}%</span>
+                  </div>
+                );
+              },
+            },
+          ]}
+        />
       )}
     </Card>
   );

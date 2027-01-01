@@ -1,6 +1,27 @@
 'use strict';
 const h = require('../migrationHelpers');
-const { T, Op, literal, id, uuid, str, chr, text, int, bool, json, date, num, ts, col, createdAt, updatedAt, orgId, createdBy, pg } = h;
+const {
+  T,
+  Op,
+  literal,
+  id,
+  uuid,
+  str,
+  chr,
+  text,
+  int,
+  bool,
+  json,
+  date,
+  num,
+  ts,
+  col,
+  createdAt,
+  updatedAt,
+  orgId,
+  createdBy,
+  pg,
+} = h;
 const gte0 = (f) => ({ fields: [f], where: { [f]: { [Op.gte]: 0 } } });
 const money = (o) => num(14, 2, o);
 const own = 'organization_id = app_org_id()';
@@ -46,7 +67,9 @@ module.exports = {
       await h.addUpdatedAtTrigger(qi, 'plans', tx);
       await pg.revoke(qi, tx, 'ALL', 'plans', 'hms_app');
       await pg.grant(qi, tx, 'SELECT', 'plans', 'hms_app');
-      await pg.ifRoleExists(qi, tx, 'hms_platform', [G('INSERT, UPDATE, DELETE', 'plans', 'hms_platform')]);
+      await pg.ifRoleExists(qi, tx, 'hms_platform', [
+        G('INSERT, UPDATE, DELETE', 'plans', 'hms_platform'),
+      ]);
     });
   },
   async down(qi) {

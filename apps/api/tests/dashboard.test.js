@@ -36,18 +36,9 @@ test('owner gets every section with real numbers; empty org is all zeros', async
   expect(d.subscription.status).toBeDefined();
   expect(Array.isArray(d.activity)).toBe(true);
 });
-test('a member without rights sees no sections', async () => {
-  const d = (await get(plain.H)).body.data;
-  for (const k of [
-    'beds',
-    'students',
-    'movement',
-    'deposits',
-    'subscription',
-    'activity',
-    'admissions',
-  ])
-    expect(d[k]).toBeUndefined();
+test('a member without the dashboard right is refused', async () => {
+  const r = await get(plain.H);
+  expect(r.status).toBe(403);
 });
 test('numbers follow the data and stay inside the tenant', async () => {
   const H = A.owner.H;

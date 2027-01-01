@@ -1,6 +1,27 @@
 'use strict';
 const h = require('../migrationHelpers');
-const { T, Op, literal, id, uuid, str, chr, text, int, bool, json, date, num, ts, col, createdAt, updatedAt, orgId, createdBy, pg } = h;
+const {
+  T,
+  Op,
+  literal,
+  id,
+  uuid,
+  str,
+  chr,
+  text,
+  int,
+  bool,
+  json,
+  date,
+  num,
+  ts,
+  col,
+  createdAt,
+  updatedAt,
+  orgId,
+  createdBy,
+  pg,
+} = h;
 const gte0 = (f) => ({ fields: [f], where: { [f]: { [Op.gte]: 0 } } });
 const money = (o) => num(14, 2, o);
 const own = 'organization_id = app_org_id()';
@@ -37,15 +58,28 @@ module.exports = {
           uniques: [['organization_id', 'id']],
         },
       );
-      await h.index(qi, tx, 'organization_subscriptions', 'org_one_live_subscription', ['organization_id'], {
-        unique: true,
-        where: { status: { [Op.in]: ['trialing', 'active', 'past_due'] } },
-      });
-      await h.index(qi, tx, 'organization_subscriptions', 'org_subs_period_idx', ['status', 'current_period_end']);
+      await h.index(
+        qi,
+        tx,
+        'organization_subscriptions',
+        'org_one_live_subscription',
+        ['organization_id'],
+        {
+          unique: true,
+          where: { status: { [Op.in]: ['trialing', 'active', 'past_due'] } },
+        },
+      );
+      await h.index(qi, tx, 'organization_subscriptions', 'org_subs_period_idx', [
+        'status',
+        'current_period_end',
+      ]);
       await h.addUpdatedAtTrigger(qi, 'organization_subscriptions', tx);
 
       await pg.enableRls(qi, tx, 'organization_subscriptions');
-      await pg.createPolicy(qi, tx, 'organization_subscriptions', 'sub_sel', { command: 'SELECT', using: own });
+      await pg.createPolicy(qi, tx, 'organization_subscriptions', 'sub_sel', {
+        command: 'SELECT',
+        using: own,
+      });
       await pg.createPolicy(qi, tx, 'organization_subscriptions', 'sub_ins', {
         command: 'INSERT',
         check: `${own} AND status = 'trialing'`,
@@ -65,7 +99,9 @@ module.exports = {
         'organization_subscriptions',
         'hms_app',
       );
-      await pg.ifRoleExists(qi, tx, 'hms_platform', [G('INSERT, UPDATE', 'organization_subscriptions', 'hms_platform')]);
+      await pg.ifRoleExists(qi, tx, 'hms_platform', [
+        G('INSERT, UPDATE', 'organization_subscriptions', 'hms_platform'),
+      ]);
     });
   },
   async down(qi) {

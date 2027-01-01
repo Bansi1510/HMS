@@ -1,4 +1,4 @@
-import { ReactNode, useCallback, useEffect } from 'react';
+import { ReactNode, useCallback, useEffect, useState } from 'react';
 import { supportSession } from '../lib/support';
 import { Link, Navigate, useSearchParams } from 'react-router-dom';
 import { useAppDispatch, useAppSelector } from '../store/hooks';
@@ -7,6 +7,13 @@ import { selectDashboard } from '../slices/dashboard/reducer';
 import { useAuth } from '../lib/auth';
 import { Icon } from '../components/ui/Icon';
 import { Bars, Card, COLORS, Donut, Meter, pctTone } from '../components/ui/Charts';
+import {
+  InsightsNote,
+  OpsInsights,
+  OrgInsights,
+  RangeSelect,
+} from '../components/dashboard/Insights';
+import type { DashboardRange } from '../service/dashboard.service';
 import { Badge, ErrorState, PageHeader, Skeleton } from '../components/ui/Common';
 
 const inr = (v: string | number) =>
@@ -26,6 +33,13 @@ const day = (d: string) =>
   new Date(d).toLocaleDateString('en-IN', { day: '2-digit', month: 'short' });
 const C = COLORS;
 
+const GRAD: Record<string, string> = {
+  violet: 'linear-gradient(135deg,#7c5cfc,#4f46e5)',
+  blue: 'linear-gradient(135deg,#38bdf8,#2563eb)',
+  green: 'linear-gradient(135deg,#34d399,#059669)',
+  orange: 'linear-gradient(135deg,#fbbf24,#f97316)',
+};
+
 function Kpi({
   label,
   value,
@@ -42,14 +56,21 @@ function Kpi({
   to?: string;
 }) {
   const body = (
-    <div className="card flex items-center gap-4 p-5 transition hover:shadow-card">
-      <div className={`grid h-12 w-12 shrink-0 place-items-center rounded ${tone}`}>
+    <div
+      className="relative flex h-full items-center gap-4 overflow-hidden rounded-lg p-5 text-white shadow-card transition hover:-translate-y-0.5 hover:shadow-lg"
+      style={{ background: GRAD[tone] || GRAD.violet }}
+    >
+      <span className="absolute -right-6 -top-6 h-24 w-24 rounded-full bg-white/15" />
+      <span className="absolute -bottom-8 right-8 h-20 w-20 rounded-full bg-white/10" />
+      <div className="relative grid h-12 w-12 shrink-0 place-items-center rounded-full bg-white/25">
         <Icon name={icon} size={24} />
       </div>
-      <div className="min-w-0">
-        <p className="truncate text-xs font-medium uppercase tracking-wide text-muted">{label}</p>
-        <p className="text-2xl font-semibold text-heading">{value}</p>
-        {sub && <p className="truncate text-xs text-muted">{sub}</p>}
+      <div className="relative min-w-0">
+        <p className="truncate text-xs font-medium uppercase tracking-wide text-white/80">
+          {label}
+        </p>
+        <p className="text-2xl font-semibold">{value}</p>
+        {sub && <p className="truncate text-xs text-white/80">{sub}</p>}
       </div>
     </div>
   );
@@ -71,7 +92,8 @@ export default function Dashboard() {
   const org = organizations.find((o) => o.organizationId === activeOrganizationId);
   const dispatch = useAppDispatch();
   const q = useAppSelector(selectDashboard);
-  const load = useCallback(() => void dispatch(fetchDashboard()), [dispatch]);
+  const [range, setRange] = useState<DashboardRange>('month');
+  const load = useCallback(() => void dispatch(fetchDashboard(range)), [dispatch, range]);
   useEffect(() => {
     load();
     const t = setInterval(load, 60_000);
@@ -90,24 +112,31 @@ export default function Dashboard() {
       <PageHeader
         title="Dashboard"
         actions={
-          <button className="btn-light btn-sm" onClick={load} disabled={q.status === 'loading'}>
-            {q.status === 'loading' ? 'Refreshing…' : 'Refresh'}
-          </button>
+          <div className="flex gap-2">
+            <RangeSelect value={range} onChange={setRange} />
+            <button className="btn-light btn-sm" onClick={load} disabled={q.status === 'loading'}>
+              {q.status === 'loading' ? 'Refreshing…' : 'Refresh'}
+            </button>
+          </div>
         }
       />
-      <div className="card mb-4 flex flex-wrap items-center gap-4 bg-gradient-to-r from-primary/10 to-transparent p-5">
-        <div className="grid h-12 w-12 place-items-center rounded bg-primary text-white">
+      <div
+        className="relative mb-4 flex flex-wrap items-center gap-4 overflow-hidden rounded-lg p-6 text-white shadow-card"
+        style={{ background: 'linear-gradient(120deg,#4f46e5 0%,#7c3aed 50%,#ec4899 100%)' }}
+      >
+        <span className="absolute -right-10 -top-16 h-52 w-52 rounded-full bg-white/10" />
+        <div className="relative grid h-14 w-14 place-items-center rounded-full bg-white/25">
           <Icon name="home" size={24} />
         </div>
-        <div className="min-w-0 flex-1">
-          <h5 className="text-base">{greet}</h5>
-          <p className="text-muted">
+        <div className="relative min-w-0 flex-1">
+          <h5 className="text-xl font-semibold text-white">{greet}</h5>
+          <p className="text-white/85">
             {org?.name}{' '}
             {supportSession.get() ? '· System Admin' : me?.isOwner ? '· Organization Owner' : ''}
           </p>
         </div>
         {quick.length > 0 && (
-          <div className="flex flex-wrap gap-2">
+          <div className="relative flex flex-wrap gap-2">
             {quick.map((x) => (
               <Link
                 key={x.to}
@@ -135,7 +164,7 @@ export default function Dashboard() {
                   value={`${d.beds.occupancyPct}%`}
                   sub={`${d.beds.occupied + d.beds.reserved} of ${d.beds.total - d.beds.maintenance} usable beds`}
                   icon="bed"
-                  tone="bg-primary/10 text-primary"
+                  tone="violet"
                   to="/allocations"
                 />
               )}
@@ -149,7 +178,7 @@ export default function Dashboard() {
                       : 'Ready to allocate'
                   }
                   icon="door"
-                  tone="bg-success/10 text-success"
+                  tone="green"
                   to="/rooms"
                 />
               )}
@@ -159,7 +188,7 @@ export default function Dashboard() {
                   value={d.students.total}
                   sub={`${d.students.newThisMonth} new this month · ${d.students.withoutBed} without a bed`}
                   icon="users"
-                  tone="bg-info/10 text-info"
+                  tone="blue"
                   to="/students"
                 />
               )}
@@ -169,14 +198,14 @@ export default function Dashboard() {
                   value={inr(d.deposits.held)}
                   sub={`${inr(d.deposits.collectedThisMonth)} collected this month`}
                   icon="wallet"
-                  tone="bg-warning/10 text-warning"
+                  tone="orange"
                   to="/deposits"
                 />
               )}
             </div>
             <div className="mb-4 grid gap-4 xl:grid-cols-3">
               {d.beds && (
-                <Card title="Bed status" className="xl:col-span-1">
+                <Card title="Bed status" accent="#10b981" className="xl:col-span-1">
                   <Donut
                     center={`${d.beds.occupancyPct}%`}
                     sub="occupied"
@@ -190,7 +219,11 @@ export default function Dashboard() {
                 </Card>
               )}
               {d.movement && (
-                <Card title="Check-ins & check-outs · last 6 months" className="xl:col-span-2">
+                <Card
+                  title="Check-ins & check-outs · last 6 months"
+                  accent="#06b6d4"
+                  className="xl:col-span-2"
+                >
                   <Bars
                     series={['Check-ins', 'Check-outs']}
                     data={d.movement.map((m: any) => ({
@@ -204,7 +237,7 @@ export default function Dashboard() {
             </div>
             <div className="mb-4 grid gap-4 xl:grid-cols-3">
               {d.beds && (
-                <Card title="Occupancy by hostel" className="xl:col-span-2">
+                <Card title="Occupancy by hostel" accent="#8b5cf6" className="xl:col-span-2">
                   {d.beds.hostels.length === 0 ? (
                     <p className="text-muted">
                       No hostels yet.{' '}
@@ -243,7 +276,7 @@ export default function Dashboard() {
                 </Card>
               )}
               {d.students && (
-                <Card title="Students">
+                <Card title="Students" accent="#3b82f6">
                   <Donut
                     center={String(d.students.total)}
                     sub="total"
@@ -271,6 +304,7 @@ export default function Dashboard() {
               {d.subscription && (
                 <Card
                   title="Subscription"
+                  accent="#f59e0b"
                   right={
                     <Badge
                       tone={
@@ -326,6 +360,7 @@ export default function Dashboard() {
               {d.upcoming && (
                 <Card
                   title="Upcoming arrivals"
+                  accent="#ec4899"
                   right={
                     <Link className="text-xs text-primary" to="/allocations?status=reserved">
                       View all
@@ -353,7 +388,7 @@ export default function Dashboard() {
                 </Card>
               )}
               {(d.admissions || d.pendingDocuments != null) && (
-                <Card title="Needs attention">
+                <Card title="Needs attention" accent="#ef4444">
                   <ul className="space-y-3">
                     {d.admissions &&
                       ['submitted', 'approved'].map((s) => {
@@ -391,8 +426,10 @@ export default function Dashboard() {
                 </Card>
               )}
             </div>
+            <OrgInsights d={d} />
+            <OpsInsights d={d} />
             {d.activity && (
-              <Card title="Recent activity">
+              <Card title="Recent activity" accent="#6366f1">
                 <ul className="divide-y divide-line">
                   {d.activity.length === 0 ? (
                     <li className="py-2 text-muted">Nothing yet.</li>
@@ -410,11 +447,7 @@ export default function Dashboard() {
                 </ul>
               </Card>
             )}
-            {!d.beds && !d.students && !d.deposits && !d.subscription && (
-              <div className="card p-6 text-muted">
-                Your role has no dashboard widgets yet. Pick a module from the menu.
-              </div>
-            )}
+            <InsightsNote d={d} />
           </>
         )
       )}

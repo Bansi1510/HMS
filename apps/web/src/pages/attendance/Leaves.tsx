@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
+import Select from '../../components/ui/Select';
+import { usePageSize } from '../../hooks/usePageSize';
 import { Grid } from '../../components/ui/Grid';
 import { useAppDispatch, useAppSelector } from '../../store/hooks';
 import { approveLeave, createLeave, fetchLeaves } from '../../slices/leave/thunk';
@@ -12,7 +14,6 @@ import {
   ErrorState,
   Field,
   PageHeader,
-  Pagination,
   Skeleton,
   Spinner,
   errMsg,
@@ -49,6 +50,7 @@ export default function Leaves() {
   const { toast } = useToast();
   const dispatch = useAppDispatch();
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = usePageSize();
   const [status, setStatus] = useState('');
   const [search, setSearch] = useState('');
   const [adding, setAdding] = useState(false);
@@ -62,8 +64,8 @@ export default function Leaves() {
   });
   const list = useAppSelector(selectLeaves);
   const load = useCallback(
-    () => void dispatch(fetchLeaves({ page, limit: 10, status, q: search })),
-    [dispatch, page, status, search],
+    () => void dispatch(fetchLeaves({ page, limit: pageSize, status, q: search })),
+    [dispatch, pageSize, page, status, search],
   );
   useEffect(load, [load]);
   const [saving, setSaving] = useState(false);
@@ -123,7 +125,7 @@ export default function Leaves() {
               setPage(1);
             }}
           />
-          <select
+          <Select
             className="input max-w-[11rem]"
             aria-label="Status"
             value={status}
@@ -138,7 +140,7 @@ export default function Leaves() {
                 {s[0].toUpperCase() + s.slice(1)}
               </option>
             ))}
-          </select>
+          </Select>
         </div>
         {list.status === 'loading' && !list.data.rows.length ? (
           <Skeleton />
@@ -215,12 +217,13 @@ export default function Leaves() {
                   ),
                 },
               ]}
-            />
-            <Pagination
-              page={list.data.meta!.page}
-              limit={list.data.meta!.limit}
-              total={list.data.meta!.total}
-              onPage={setPage}
+              paging={{
+                onLimit: setPageSize,
+                page: list.data.meta!.page,
+                limit: list.data.meta!.limit,
+                total: list.data.meta!.total,
+                onPage: setPage,
+              }}
             />
           </>
         )}
@@ -250,7 +253,7 @@ export default function Leaves() {
           </Field>
           <div className="grid gap-x-3 sm:grid-cols-3">
             <Field label="Type" required>
-              <select
+              <Select
                 className="input"
                 aria-label="Leave type"
                 value={f.leaveType}
@@ -261,7 +264,7 @@ export default function Leaves() {
                     {t[0].toUpperCase() + t.slice(1)}
                   </option>
                 ))}
-              </select>
+              </Select>
             </Field>
             <Field label="From" required>
               <input

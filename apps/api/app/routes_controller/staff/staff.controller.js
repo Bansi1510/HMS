@@ -1,0 +1,25 @@
+const { handle } = require('../../helpers/handle');
+const staff = require('./staff.service');
+const shifts = require('./shifts.service');
+const att = require('./staffAttendance.service');
+const salary = require('./salary.service');
+module.exports = {
+  list: handle((req, ctx) => staff.list(ctx, req.permissions, req.query)),
+  create: handle((req, ctx) => staff.create(ctx, req.permissions, req.body), 201),
+  update: handle((req, ctx) => staff.update(ctx, req.permissions, req.params.id, req.body)),
+  remove: handle((req, ctx) => staff.remove(ctx, req.permissions, req.params.id)),
+  listShifts: handle((req, ctx) => shifts.list(ctx, req.permissions, req.query)),
+  createShift: handle((req, ctx) => shifts.create(ctx, req.permissions, req.body), 201),
+  updateShift: handle((req, ctx) => shifts.update(ctx, req.permissions, req.params.id, req.body)),
+  removeShift: handle((req, ctx) => shifts.remove(ctx, req.permissions, req.params.id)),
+  roster: handle((req, ctx) => att.roster(ctx, req.permissions, req.query)),
+  mark: handle((req, ctx) => att.mark(ctx, req.permissions, req.body)),
+  summary: handle((req, ctx) => att.summary(ctx, req.permissions, req.query)),
+  listSalary: handle((req, ctx) => salary.list(ctx, req.permissions, req.query)),
+  generate: handle((req, ctx) => salary.generate(ctx, req.permissions, req.body), 201),
+  updateSlip: handle((req, ctx) => salary.update(ctx, req.permissions, req.params.id, req.body)),
+  approve: handle((req, ctx) => salary.approve(ctx, req.permissions, req.params.id)),
+  pay: handle((req, ctx) => salary.pay(ctx, req.permissions, req.params.id, req.body)),
+  cancel: handle((req, ctx) => salary.cancel(ctx, req.permissions, req.params.id, req.body)),
+  reverse: handle((req, ctx) => salary.reverse(ctx, req.permissions, req.params.id, req.body)),
+};

@@ -1,6 +1,27 @@
 'use strict';
 const h = require('../migrationHelpers');
-const { T, Op, literal, id, uuid, str, chr, text, int, bool, json, date, num, ts, col, createdAt, updatedAt, orgId, createdBy, pg } = h;
+const {
+  T,
+  Op,
+  literal,
+  id,
+  uuid,
+  str,
+  chr,
+  text,
+  int,
+  bool,
+  json,
+  date,
+  num,
+  ts,
+  col,
+  createdAt,
+  updatedAt,
+  orgId,
+  createdBy,
+  pg,
+} = h;
 const gte0 = (f) => ({ fields: [f], where: { [f]: { [Op.gte]: 0 } } });
 const money = (o) => num(14, 2, o);
 const own = 'organization_id = app_org_id()';
@@ -48,6 +69,8 @@ module.exports = {
   },
   async down(qi) {
     await qi.dropTable('number_sequences', { cascade: true });
-    await qi.sequelize.transaction((tx) => pg.dropFunction(qi, tx, 'next_sequence(uuid, text, text)'));
+    await qi.sequelize.transaction((tx) =>
+      pg.dropFunction(qi, tx, 'next_sequence(uuid, text, text)'),
+    );
   },
 };

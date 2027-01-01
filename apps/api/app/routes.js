@@ -12,6 +12,15 @@ module.exports = (v1) => {
   v1.use(require('./routes_controller/finance/finance.routes'));
   v1.use(require('./routes_controller/attendance/attendance.routes'));
   v1.use(require('./routes_controller/mess/mess.routes'));
+  v1.use(require('./routes_controller/staff/staff.routes'));
+  v1.use(require('./routes_controller/complaints/complaints.routes'));
+  v1.use(require('./routes_controller/maintenance/maintenance.routes'));
+  v1.use(require('./routes_controller/inventory/inventory.routes'));
+  v1.use(require('./routes_controller/vendors/vendors.routes'));
+  v1.use(require('./routes_controller/assets/assets.routes'));
+  v1.use(require('./routes_controller/purchase_orders/purchase-orders.routes'));
   v1.use(require('./routes_controller/visitors/visitors.routes'));
+  v1.use(require('./routes_controller/dependents/dependents.routes')); // safe-delete preflight
+  v1.use(require('./routes_controller/audit/audit.routes')); // per-hostel activity audit log
   v1.use(require('./routes_controller/dashboard/dashboard.routes')); // role-filtered dashboard insights
 };

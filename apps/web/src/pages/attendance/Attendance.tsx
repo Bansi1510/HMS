@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import Select from '../../components/ui/Select';
 import { Grid } from '../../components/ui/Grid';
 import { useAppDispatch, useAppSelector } from '../../store/hooks';
 import { fetchAttendanceSummary, fetchRoster, markAttendance } from '../../slices/attendance/thunk';
@@ -241,7 +242,7 @@ export default function Attendance() {
       <PageHeader title="Attendance" trail={['Attendance & Leave']} />
       <div className="card">
         <div className="flex flex-wrap items-center gap-2 border-b border-line p-3">
-          <select
+          <Select
             className="input max-w-[16rem]"
             aria-label="Hostel"
             value={hostelId}
@@ -253,7 +254,7 @@ export default function Attendance() {
                 {o.label}
               </option>
             ))}
-          </select>
+          </Select>
           {tab === 'roll' && (
             <input
               className="input w-44"

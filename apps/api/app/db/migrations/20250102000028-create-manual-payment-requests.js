@@ -1,6 +1,27 @@
 'use strict';
 const h = require('../migrationHelpers');
-const { T, Op, literal, id, uuid, str, chr, text, int, bool, json, date, num, ts, col, createdAt, updatedAt, orgId, createdBy, pg } = h;
+const {
+  T,
+  Op,
+  literal,
+  id,
+  uuid,
+  str,
+  chr,
+  text,
+  int,
+  bool,
+  json,
+  date,
+  num,
+  ts,
+  col,
+  createdAt,
+  updatedAt,
+  orgId,
+  createdBy,
+  pg,
+} = h;
 const gte0 = (f) => ({ fields: [f], where: { [f]: { [Op.gte]: 0 } } });
 const money = (o) => num(14, 2, o);
 const own = 'organization_id = app_org_id()';
@@ -41,14 +62,24 @@ module.exports = {
         },
       );
       // The same bank reference cannot back two live requests (blocks replay of one transfer).
-      await h.index(qi, tx, 'manual_payment_requests', 'manual_reference_uq', [h.lower('reference')], {
-        unique: true,
-        where: { status: { [Op.ne]: 'rejected' } },
-      });
+      await h.index(
+        qi,
+        tx,
+        'manual_payment_requests',
+        'manual_reference_uq',
+        [h.lower('reference')],
+        {
+          unique: true,
+          where: { status: { [Op.ne]: 'rejected' } },
+        },
+      );
       await h.addUpdatedAtTrigger(qi, 'manual_payment_requests', tx);
 
       await pg.enableRls(qi, tx, 'manual_payment_requests');
-      await pg.createPolicy(qi, tx, 'manual_payment_requests', 'mpr_sel', { command: 'SELECT', using: own });
+      await pg.createPolicy(qi, tx, 'manual_payment_requests', 'mpr_sel', {
+        command: 'SELECT',
+        using: own,
+      });
       await pg.createPolicy(qi, tx, 'manual_payment_requests', 'mpr_ins', {
         command: 'INSERT',
         check: `${own} AND status = 'pending'`,
@@ -64,7 +95,9 @@ module.exports = {
 
       await pg.revoke(qi, tx, 'ALL', 'manual_payment_requests', 'hms_app');
       await pg.grant(qi, tx, 'SELECT, INSERT', 'manual_payment_requests', 'hms_app');
-      await pg.ifRoleExists(qi, tx, 'hms_platform', [G('INSERT, UPDATE', 'manual_payment_requests', 'hms_platform')]);
+      await pg.ifRoleExists(qi, tx, 'hms_platform', [
+        G('INSERT, UPDATE', 'manual_payment_requests', 'hms_platform'),
+      ]);
     });
   },
   async down(qi) {

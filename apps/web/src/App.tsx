@@ -59,9 +59,19 @@ const MessMenu = lazy(() => import('./pages/mess/MessMenu'));
 const MessSubscriptions = lazy(() => import('./pages/mess/MessSubscriptions'));
 const MessAttendance = lazy(() => import('./pages/mess/MessAttendance'));
 const Visitors = lazy(() => import('./pages/visitors/Visitors'));
+const Staff = lazy(() => import('./pages/staff/Staff'));
+const StaffAttendance = lazy(() => import('./pages/staff/StaffAttendance'));
+const Shifts = lazy(() => import('./pages/staff/Shifts'));
+const Salary = lazy(() => import('./pages/staff/Salary'));
+const Complaints = lazy(() => import('./pages/complaints/Complaints'));
+const Maintenance = lazy(() => import('./pages/maintenance/Maintenance'));
+const InventoryItems = lazy(() => import('./pages/inventory/Items'));
+const Assets = lazy(() => import('./pages/inventory/Assets'));
+const Vendors = lazy(() => import('./pages/inventory/Vendors'));
+const PurchaseOrders = lazy(() => import('./pages/inventory/PurchaseOrders'));
 const HostelDashboard = lazy(() => import('./pages/HostelDashboard'));
 const MoneyLedger = lazy(() => import('./pages/finance/Ledger'));
-const RbacAudit = lazy(() => import('./pages/admin/RbacAudit'));
+const AuditLogs = lazy(() => import('./pages/admin/AuditLogs'));
 
 /** Route guard. The API is the real gatekeeper; this just avoids rendering screens the user can't use. */
 function Guard({ perm, children }: { perm: string; children: JSX.Element }) {
@@ -85,7 +95,7 @@ const NotFound = () => (
 );
 const Splash = () => (
   <div className="grid min-h-screen place-items-center">
-    <Spinner size={56} />
+    <Spinner size={84} />
   </div>
 );
 
@@ -427,6 +437,86 @@ function Routing() {
             }
           />
           <Route
+            path="staff"
+            element={
+              <Guard perm="staff.view">
+                <Staff />
+              </Guard>
+            }
+          />
+          <Route
+            path="staff/attendance"
+            element={
+              <Guard perm="staff_attendance.view">
+                <StaffAttendance />
+              </Guard>
+            }
+          />
+          <Route
+            path="staff/shifts"
+            element={
+              <Guard perm="shift.view">
+                <Shifts />
+              </Guard>
+            }
+          />
+          <Route
+            path="staff/salary"
+            element={
+              <Guard perm="salary.view">
+                <Salary />
+              </Guard>
+            }
+          />
+          <Route
+            path="complaints"
+            element={
+              <Guard perm="complaint.view">
+                <Complaints />
+              </Guard>
+            }
+          />
+          <Route
+            path="maintenance"
+            element={
+              <Guard perm="maintenance_request.view">
+                <Maintenance />
+              </Guard>
+            }
+          />
+          <Route
+            path="inventory"
+            element={
+              <Guard perm="inventory_item.view">
+                <InventoryItems />
+              </Guard>
+            }
+          />
+          <Route
+            path="assets"
+            element={
+              <Guard perm="asset.view">
+                <Assets />
+              </Guard>
+            }
+          />
+          <Route
+            path="vendors"
+            element={
+              <Guard perm="vendor.view">
+                <Vendors />
+              </Guard>
+            }
+          />
+          <Route
+            path="purchase-orders"
+            element={
+              <Guard perm="purchase_order.view">
+                <PurchaseOrders />
+              </Guard>
+            }
+          />
+          <Route
             path="visitors"
             element={
               <Guard perm="visitor.view">
@@ -446,8 +536,8 @@ function Routing() {
           <Route
             path="admin/audit-logs"
             element={
-              <Guard perm="role.view">
-                <RbacAudit />
+              <Guard perm="audit_log.view">
+                <AuditLogs />
               </Guard>
             }
           />

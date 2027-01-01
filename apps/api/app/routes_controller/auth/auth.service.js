@@ -46,7 +46,11 @@ function systemPassword() {
   return chars.join('');
 }
 async function uniqueUsername(name) {
-  const base = String(name || 'user').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 12) || 'user';
+  const base =
+    String(name || 'user')
+      .toLowerCase()
+      .replace(/[^a-z0-9]/g, '')
+      .slice(0, 12) || 'user';
   for (let i = 0; i < 20; i++) {
     const cand = `${base}${crypto.randomInt(1000, 10000)}`;
     if (!(await User.count({ where: { username: cand }, paranoid: false }))) return cand;
@@ -275,15 +279,33 @@ async function passwordLogin({ username, password, device = {}, ip, ua }) {
   if (!u || u.status !== 'active' || !u.passwordHash || locked || !ok) {
     if (u && !locked) {
       const n = (u.failedLogins || 0) + 1;
-      await u.update({ failedLogins: n, lockedUntil: n >= MAX_FAILED ? new Date(Date.now() + LOCK_MS) : u.lockedUntil });
+      await u.update({
+        failedLogins: n,
+        lockedUntil: n >= MAX_FAILED ? new Date(Date.now() + LOCK_MS) : u.lockedUntil,
+      });
     }
-    await logLogin({ userId: u?.id, mobile: u?.mobile || '', event: 'password_login', success: false, reason: !u ? 'unknown_user' : locked ? 'locked' : 'bad_password', ip, ua });
+    await logLogin({
+      userId: u?.id,
+      mobile: u?.mobile || '',
+      event: 'password_login',
+      success: false,
+      reason: !u ? 'unknown_user' : locked ? 'locked' : 'bad_password',
+      ip,
+      ua,
+    });
     throw new AppError(401, 'INVALID_CREDENTIALS', 'Invalid username or password');
   }
   if (u.failedLogins || u.lockedUntil) await u.update({ failedLogins: 0, lockedUntil: null });
   if (u.mustChangePassword)
-    throw new AppError(403, 'PASSWORD_CHANGE_REQUIRED', 'Sign in with your mobile number and OTP first, then set your own password.');
-  return { ...(await startUserSession(u, { device, ip, ua, event: 'password_login' })), mustChangePassword: false };
+    throw new AppError(
+      403,
+      'PASSWORD_CHANGE_REQUIRED',
+      'Sign in with your mobile number and OTP first, then set your own password.',
+    );
+  return {
+    ...(await startUserSession(u, { device, ip, ua, event: 'password_login' })),
+    mustChangePassword: false,
+  };
 }
 
 /** Replace the system password (or an old own password). Other sessions are signed out. */
@@ -294,16 +316,45 @@ async function changePassword({ userId, sessionId, currentPassword, newPassword,
   if (locked || !pwd.verify(currentPassword, u.passwordHash)) {
     if (!locked) {
       const n = (u.failedLogins || 0) + 1;
-      await u.update({ failedLogins: n, lockedUntil: n >= MAX_FAILED ? new Date(Date.now() + LOCK_MS) : u.lockedUntil });
+      await u.update({
+        failedLogins: n,
+        lockedUntil: n >= MAX_FAILED ? new Date(Date.now() + LOCK_MS) : u.lockedUntil,
+      });
     }
-    await logLogin({ userId, mobile: u.mobile, event: 'password_change', success: false, reason: locked ? 'locked' : 'bad_current', ip, ua });
+    await logLogin({
+      userId,
+      mobile: u.mobile,
+      event: 'password_change',
+      success: false,
+      reason: locked ? 'locked' : 'bad_current',
+      ip,
+      ua,
+    });
     throw new AppError(401, 'INVALID_CREDENTIALS', 'Current password is incorrect');
   }
   if (!pwd.strong(newPassword))
-    throw new AppError(400, 'WEAK_PASSWORD', 'Use at least 12 characters with an upper-case letter, a lower-case letter and a digit');
-  if (newPassword === currentPassword) throw new AppError(400, 'WEAK_PASSWORD', 'The new password must be different from the current one');
-  await u.update({ passwordHash: pwd.hash(newPassword), passwordSetAt: new Date(), mustChangePassword: false, failedLogins: 0, lockedUntil: null });
-  await UserSession.update({ revokedAt: new Date(), revokedReason: 'password_changed' }, { where: { userId, revokedAt: null, id: { [Op.ne]: sessionId } } });
+    throw new AppError(
+      400,
+      'WEAK_PASSWORD',
+      'Use at least 12 characters with an upper-case letter, a lower-case letter and a digit',
+    );
+  if (newPassword === currentPassword)
+    throw new AppError(
+      400,
+      'WEAK_PASSWORD',
+      'The new password must be different from the current one',
+    );
+  await u.update({
+    passwordHash: pwd.hash(newPassword),
+    passwordSetAt: new Date(),
+    mustChangePassword: false,
+    failedLogins: 0,
+    lockedUntil: null,
+  });
+  await UserSession.update(
+    { revokedAt: new Date(), revokedReason: 'password_changed' },
+    { where: { userId, revokedAt: null, id: { [Op.ne]: sessionId } } },
+  );
   await logLogin({ userId, mobile: u.mobile, event: 'password_change', success: true, ip, ua });
   return { changed: true, username: u.username };
 }
@@ -460,6 +511,8 @@ async function assertSessionActive(sessionId, userId) {
     : null;
 }
 module.exports = {
+  systemPassword,
+  uniqueUsername,
   consumeOtp,
   logLogin,
   sha256,

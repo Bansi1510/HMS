@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
+import Select from '../../components/ui/Select';
+import { usePageSize } from '../../hooks/usePageSize';
 import { Grid } from '../../components/ui/Grid';
 import { useAppDispatch, useAppSelector } from '../../store/hooks';
 import { createFine, fetchFines } from '../../slices/fine/thunk';
@@ -13,7 +15,6 @@ import {
   ErrorState,
   Field,
   PageHeader,
-  Pagination,
   Skeleton,
   Spinner,
   errMsg,
@@ -284,6 +285,7 @@ export function Fines() {
   const { toast } = useToast();
   const dispatch = useAppDispatch();
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = usePageSize();
   const [status, setStatus] = useState('');
   const [search, setSearch] = useState('');
   const [adding, setAdding] = useState(false);
@@ -292,8 +294,8 @@ export function Fines() {
   const [reason, setReason] = useState('');
   const list = useAppSelector(selectFines);
   const load = useCallback(
-    () => void dispatch(fetchFines({ page, limit: 10, status, q: search })),
-    [dispatch, page, status, search],
+    () => void dispatch(fetchFines({ page, limit: pageSize, status, q: search })),
+    [dispatch, pageSize, page, status, search],
   );
   useEffect(load, [load]);
   const refresh = load;
@@ -338,7 +340,7 @@ export function Fines() {
               setPage(1);
             }}
           />
-          <select
+          <Select
             className="input max-w-[11rem]"
             aria-label="Status"
             value={status}
@@ -351,7 +353,7 @@ export function Fines() {
             <option value="open">Open</option>
             <option value="invoiced">Invoiced</option>
             <option value="waived">Waived</option>
-          </select>
+          </Select>
         </div>
         {list.status === 'loading' && !list.data.rows.length ? (
           <Skeleton />
@@ -405,12 +407,13 @@ export function Fines() {
                     ) : null,
                 },
               ]}
-            />
-            <Pagination
-              page={list.data.meta!.page}
-              limit={list.data.meta!.limit}
-              total={list.data.meta!.total}
-              onPage={setPage}
+              paging={{
+                onLimit: setPageSize,
+                page: list.data.meta!.page,
+                limit: list.data.meta!.limit,
+                total: list.data.meta!.total,
+                onPage: setPage,
+              }}
             />
           </>
         )}

@@ -8,6 +8,7 @@ const { mobile } = require('../auth/auth.schemas');
 const pa = require('./platform.auth');
 const svc = require('./platform.service');
 const hostels = require('./platform.hostels');
+const orgs = require('./platform.organizations');
 
 const ok = (res, data) => res.json({ success: true, data });
 const meta = (req) => ({ ip: req.ip, ua: req.headers['user-agent'] });
@@ -120,12 +121,65 @@ router.patch(
     ok(res, await hostels.updateHostel(adminCtx(req), req.params.id, clean(req.body))),
   ),
 );
+router.get(
+  '/hostels/:id/dependents',
+  validate(z.object({ id: uuid }), 'params'),
+  pa.requireSuperAdmin,
+  asyncHandler(async (req, res) =>
+    ok(res, await hostels.hostelDependents(adminCtx(req), req.params.id)),
+  ),
+);
 router.delete(
   '/hostels/:id',
   validate(z.object({ id: uuid }), 'params'),
   pa.requireSuperAdmin,
   asyncHandler(async (req, res) =>
     ok(res, await hostels.deleteHostel(adminCtx(req), req.params.id)),
+  ),
+);
+const orgBody = {
+  name: txt(200),
+  email: z.string().trim().email().max(255).optional().nullable().or(z.literal('')),
+  phone: optTxt(20),
+  address: optTxt(500),
+  city: optTxt(100),
+  state: optTxt(100),
+  pincode: optTxt(10),
+};
+router.post(
+  '/organizations',
+  pa.requireSuperAdmin,
+  validate(
+    z
+      .object({
+        ...orgBody,
+        owner: z
+          .object({
+            name: txt(120),
+            mobile,
+            email: z.string().trim().email().max(255).optional().nullable().or(z.literal('')),
+          })
+          .strict(),
+      })
+      .strict(),
+  ),
+  asyncHandler(async (req, res) => {
+    const { owner, ...o } = req.body;
+    const out = await orgs.createOrganization(adminCtx(req), {
+      ...clean(o),
+      owner: clean(owner),
+    });
+    res.status(201);
+    ok(res, out);
+  }),
+);
+router.patch(
+  '/organizations/:id',
+  validate(z.object({ id: uuid }), 'params'),
+  pa.requireSuperAdmin,
+  validate(z.object(orgBody).partial().strict()),
+  asyncHandler(async (req, res) =>
+    ok(res, await orgs.updateOrganization(adminCtx(req), req.params.id, clean(req.body))),
   ),
 );
 router.get(

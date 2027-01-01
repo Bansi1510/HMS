@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { Icon } from './Icon';
 
 /** Hostel-themed loader: a building that draws itself inside a turning ring. Size follows the font (1em) unless overridden. */
-export const Spinner = ({ className = '', size = 18 }: { className?: string; size?: number }) => (
+export const Spinner = ({ className = '', size = 26 }: { className?: string; size?: number }) => (
   <svg
     className={`hms-spinner inline-block align-middle text-primary ${className}`}
     width={size}
@@ -10,14 +10,15 @@ export const Spinner = ({ className = '', size = 18 }: { className?: string; siz
     viewBox="0 0 24 24"
     fill="none"
     stroke="currentColor"
-    strokeWidth="1.8"
+    strokeWidth="1.9"
     strokeLinecap="round"
     strokeLinejoin="round"
     role="status"
     aria-label="Loading"
   >
-    <circle className="hms-ring" cx="12" cy="12" r="10.5" strokeDasharray="16 50" opacity="0.9" />
+    <circle className="hms-ring" cx="12" cy="12" r="11" strokeDasharray="16 50" opacity="0.9" />
     <path
+      transform="translate(12 12) scale(1.22) translate(-12 -12.3)"
       className="hms-building"
       d="M8 18V7l4-2.5L16 7v11M6 18h12M10.5 18v-3h3v3M10.5 9.5h.01M13.5 9.5h.01M10.5 12.2h.01M13.5 12.2h.01"
     />
@@ -116,40 +117,78 @@ export function Pagination({
   limit,
   total,
   onPage,
+  onLimit,
 }: {
   page: number;
   limit: number;
   total: number;
   onPage: (p: number) => void;
+  /** When given, the page-size buttons (10 / 25 / 50 / 100) are shown. */
+  onLimit?: (n: number) => void;
 }) {
   const pages = Math.max(1, Math.ceil(total / limit));
+  const around = [...new Set([1, page - 1, page, page + 1, pages])]
+    .filter((p) => p >= 1 && p <= pages)
+    .sort((a, b) => a - b);
+  const dot =
+    'grid h-8 min-w-[2rem] place-items-center rounded-full px-2 text-xs font-medium transition';
   return (
-    <div className="flex items-center justify-between border-t border-line px-3 py-2 text-xs text-muted">
-      <span>
-        {total === 0
-          ? '0 records'
-          : `${(page - 1) * limit + 1}–${Math.min(page * limit, total)} of ${total}`}
-      </span>
+    <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line px-4 py-3 text-xs text-muted">
       <div className="flex items-center gap-1">
-        <button
-          className="btn-light btn-sm"
-          disabled={page <= 1}
-          onClick={() => onPage(page - 1)}
-          aria-label="Previous page"
-        >
-          <Icon name="chevron-left" size={14} />
-        </button>
-        <span className="px-2">
-          Page {page} / {pages}
+        {onLimit ? (
+          [10, 25, 50, 100].map((n) => (
+            <button
+              key={n}
+              className={`${dot} ${limit === n ? 'bg-primary text-white' : 'hover:bg-page'}`}
+              onClick={() => {
+                onLimit(n);
+                onPage(1);
+              }}
+            >
+              {n}
+            </button>
+          ))
+        ) : (
+          <span>
+            {total === 0
+              ? '0 records'
+              : `${(page - 1) * limit + 1}–${Math.min(page * limit, total)} of ${total}`}
+          </span>
+        )}
+      </div>
+      <div className="flex items-center gap-3">
+        <span>
+          Page {page} of {pages} ({total} {total === 1 ? 'item' : 'items'})
         </span>
-        <button
-          className="btn-light btn-sm"
-          disabled={page >= pages}
-          onClick={() => onPage(page + 1)}
-          aria-label="Next page"
-        >
-          <Icon name="chevron-right" size={14} />
-        </button>
+        <div className="flex items-center gap-1">
+          <button
+            className={`${dot} hover:bg-page disabled:opacity-40`}
+            disabled={page <= 1}
+            onClick={() => onPage(page - 1)}
+            aria-label="Previous page"
+          >
+            <Icon name="chevron-left" size={14} />
+          </button>
+          {around.map((p, k) => (
+            <span key={p} className="flex items-center gap-1">
+              {k > 0 && p - around[k - 1] > 1 && <span>…</span>}
+              <button
+                className={`${dot} ${p === page ? 'bg-primary text-white' : 'hover:bg-page'}`}
+                onClick={() => onPage(p)}
+              >
+                {p}
+              </button>
+            </span>
+          ))}
+          <button
+            className={`${dot} hover:bg-page disabled:opacity-40`}
+            disabled={page >= pages}
+            onClick={() => onPage(page + 1)}
+            aria-label="Next page"
+          >
+            <Icon name="chevron-right" size={14} />
+          </button>
+        </div>
       </div>
     </div>
   );

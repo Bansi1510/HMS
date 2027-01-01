@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
+import { DeleteDialog } from '../../components/ui/DeleteDialog';
+import Select from '../../components/ui/Select';
 import { Grid } from '../../components/ui/Grid';
 import { Link, useParams } from 'react-router-dom';
 import { useAppDispatch, useAppSelector } from '../../store/hooks';
@@ -93,7 +95,7 @@ export default function StudentDetail() {
               Back
             </Link>
             {can('student.edit') && (
-              <select
+              <Select
                 className="input w-auto"
                 aria-label="Change status"
                 value=""
@@ -105,7 +107,7 @@ export default function StudentDetail() {
                   .map((x) => (
                     <option key={x}>{x}</option>
                   ))}
-              </select>
+              </Select>
             )}
           </>
         }
@@ -450,13 +452,13 @@ function Documents({ studentId, refresh }: { studentId: string; refresh: () => v
         <div className="flex flex-wrap items-end gap-2 border-b border-line p-3">
           <label className="block">
             <span className="mb-1 block text-xs text-muted">Type</span>
-            <select className="input" value={type} onChange={(e) => setType(e.target.value)}>
+            <Select className="input" value={type} onChange={(e) => setType(e.target.value)}>
               {DOC_TYPES.map(([k, n]) => (
                 <option key={k} value={k}>
                   {n}
                 </option>
               ))}
-            </select>
+            </Select>
           </label>
           <label className="block">
             <span className="mb-1 block text-xs text-muted">File (image or PDF, max 5 MB)</span>
@@ -510,13 +512,7 @@ export function DocTable({
     },
     onError: (e) => toast('error', errMsg(e)),
   });
-  const remove = useAction((d: any) => dispatch(deleteDocument(d.id)).unwrap(), {
-    onSuccess: () => {
-      toast('success', 'Deleted');
-      onChange();
-    },
-    onError: (e) => toast('error', errMsg(e)),
-  });
+  const [delDoc, setDelDoc] = useState<any>(null);
   const view = async (d: any) => {
     try {
       const l = await dispatch(fetchDocumentUrl(d.id)).unwrap();
@@ -605,7 +601,7 @@ export function DocTable({
                   </>
                 )}
                 {d.status !== 'verified' && can('student_document.delete') && (
-                  <button className="btn-light btn-sm text-danger" onClick={() => remove.mutate(d)}>
+                  <button className="btn-light btn-sm text-danger" onClick={() => setDelDoc(d)}>
                     Delete
                   </button>
                 )}
@@ -613,6 +609,17 @@ export function DocTable({
             ),
           },
         ]}
+      />
+      <DeleteDialog
+        target={delDoc ? { id: delDoc.id, name: String(delDoc.original_filename ?? '') } : null}
+        entity="student_document"
+        singular="document"
+        onDelete={(id) => dispatch(deleteDocument(id)).unwrap()}
+        onDeleted={() => {
+          toast('success', 'Deleted');
+          onChange();
+        }}
+        onClose={() => setDelDoc(null)}
       />
       <Modal
         open={!!rej}

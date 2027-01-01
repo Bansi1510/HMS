@@ -5,6 +5,7 @@ const { P } = require('../../db/platform');
 const { withTenant } = require('../../db/tenant');
 const { allRights } = require('../../helpers/permissionService');
 const infra = require('../infrastructure/infra.service');
+const { findDependents, blockedMessage } = require('../../helpers/dependents');
 const { audit } = require('./platform.auth');
 const { notFound, unprocessable } = require('../../../utils/lib/errors');
 
@@ -68,4 +69,17 @@ async function deleteHostel(a, id) {
   await logAdmin(a, 'hostel.delete', id, orgId, null);
   return out;
 }
-module.exports = { createHostel, updateHostel, deleteHostel };
+/** Safe-delete preflight for the System Admin console: what still depends on this hostel. */
+async function hostelDependents(a, id) {
+  const orgId = await hostelOrg(id);
+  const base = await tenantCtxFor(orgId, a.adminId);
+  const dependents = await withTenant(base, (ctx) => findDependents(ctx, 'hostel', id));
+  return {
+    entity: 'hostel',
+    id,
+    canDelete: dependents.length === 0,
+    dependents,
+    message: dependents.length ? blockedMessage('hostel', dependents) : null,
+  };
+}
+module.exports = { createHostel, updateHostel, deleteHostel, hostelDependents };

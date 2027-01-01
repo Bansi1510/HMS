@@ -1,4 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
+import { DeleteDialog } from '../../components/ui/DeleteDialog';
+import Select from '../../components/ui/Select';
+import { usePageSize } from '../../hooks/usePageSize';
 import { Grid } from '../../components/ui/Grid';
 import { useAppDispatch, useAppSelector } from '../../store/hooks';
 import {
@@ -10,14 +13,13 @@ import {
 import { selectMessPlans } from '../../slices/messPlan/reducer';
 import { useAuth } from '../../lib/auth';
 import { useToast } from '../../components/ui/Toast';
-import { Confirm, Modal } from '../../components/ui/Modal';
+import { Modal } from '../../components/ui/Modal';
 import {
   Badge,
   Empty,
   ErrorState,
   Field,
   PageHeader,
-  Pagination,
   Skeleton,
   Spinner,
   errMsg,
@@ -44,16 +46,16 @@ export default function MessPlans() {
   const dispatch = useAppDispatch();
   const { hostelId, select, hostels } = useHostelPick(true);
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = usePageSize();
   const [edit, setEdit] = useState<any>(null);
   const [del, setDel] = useState<any>(null);
   const q = useAppSelector(selectMessPlans);
   const refresh = useCallback(
-    () => void dispatch(fetchMessPlans({ hostelId, page, limit: 10 })),
-    [dispatch, hostelId, page],
+    () => void dispatch(fetchMessPlans({ hostelId, page, limit: pageSize })),
+    [dispatch, hostelId, pageSize, page],
   );
   useEffect(refresh, [refresh]);
   const [saving, setSaving] = useState(false);
-  const [removing, setRemoving] = useState(false);
   const save = (f: any) => {
     {
       const body = {
@@ -80,21 +82,6 @@ export default function MessPlans() {
         .catch((e) => toast('error', errMsg(e)))
         .finally(() => setSaving(false));
     }
-  };
-  const remove = (id: string) => {
-    setRemoving(true);
-    dispatch(deleteMessPlan(id))
-      .unwrap()
-      .then(() => {
-        toast('success', 'Plan deleted');
-        setDel(null);
-        refresh();
-      })
-      .catch((e) => {
-        toast('error', errMsg(e));
-        setDel(null);
-      })
-      .finally(() => setRemoving(false));
   };
   const set = (k: string, v: any) => setEdit((s: any) => ({ ...s, [k]: v }));
   return (
@@ -203,12 +190,13 @@ export default function MessPlans() {
                   ),
                 },
               ]}
-            />
-            <Pagination
-              page={q.data.meta!.page}
-              limit={q.data.meta!.limit}
-              total={q.data.meta!.total}
-              onPage={setPage}
+              paging={{
+                onLimit: setPageSize,
+                page: q.data.meta!.page,
+                limit: q.data.meta!.limit,
+                total: q.data.meta!.total,
+                onPage: setPage,
+              }}
             />
           </>
         )}
@@ -241,7 +229,7 @@ export default function MessPlans() {
         >
           {!edit.id && (
             <Field label="Hostel" required>
-              <select
+              <Select
                 className="input"
                 aria-label="Plan hostel"
                 value={edit.hostelId}
@@ -252,7 +240,7 @@ export default function MessPlans() {
                     {o.label}
                   </option>
                 ))}
-              </select>
+              </Select>
             </Field>
           )}
           <Field label="Name" required>
@@ -309,14 +297,15 @@ export default function MessPlans() {
           )}
         </Modal>
       )}
-      <Confirm
-        open={!!del}
-        danger
-        title="Delete mess plan"
-        message={`Delete "${del?.name}"? Students must have left the plan first.`}
-        confirmText="Delete"
-        busy={removing}
-        onConfirm={() => remove(del.id)}
+      <DeleteDialog
+        target={del ? { id: del.id, name: String(del?.name ?? '') } : null}
+        entity={'mess_plan'}
+        singular={'mess plan'}
+        onDelete={(id) => dispatch(deleteMessPlan(id)).unwrap()}
+        onDeleted={() => {
+          toast('success', 'Plan deleted');
+          refresh();
+        }}
         onClose={() => setDel(null)}
       />
     </>

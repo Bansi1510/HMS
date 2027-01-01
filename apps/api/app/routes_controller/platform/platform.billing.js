@@ -35,6 +35,8 @@ const optionalGroups = GROUPS.map((g) => g.code).filter(
       'finance',
       'attendance',
       'reports',
+      'master',
+      'settings',
     ].includes(c),
 );
 const orgName = [
@@ -300,6 +302,7 @@ router.get(
       rows.map((i) => ({
         id: i.id,
         invoice_number: i.invoiceNumber,
+        organization_id: i.organizationId,
         organization_name: i.organization.name,
         kind: i.kind,
         total: i.total,
@@ -330,6 +333,7 @@ router.get(
       res,
       rows.map((p) => ({
         id: p.id,
+        organization_id: p.organizationId,
         organization_name: p.organization.name,
         invoice_number: p.invoice.invoiceNumber,
         method: p.method,

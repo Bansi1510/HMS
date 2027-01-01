@@ -1,30 +1,26 @@
 import { useEffect, useState } from 'react';
+import Select from '../../components/ui/Select';
+import { usePageSize } from '../../hooks/usePageSize';
 import { Grid } from '../../components/ui/Grid';
 import { useAppDispatch, useAppSelector } from '../../store/hooks';
 import { fetchPlatformHostels } from '../../slices/platformHostel/thunk';
 import { selectPlatformHostels } from '../../slices/platformHostel/reducer';
 import { asQuery } from '../../service/platformQuery';
 import { EnterOrganization } from './EnterOrganization';
-import {
-  Badge,
-  Empty,
-  ErrorState,
-  PageHeader,
-  Pagination,
-  Skeleton,
-} from '../../components/ui/Common';
+import { Badge, Empty, ErrorState, PageHeader, Skeleton } from '../../components/ui/Common';
 
 const date = (d: string) =>
   new Date(d).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
 export default function PlatformHostels() {
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = usePageSize();
   const [search, setSearch] = useState('');
   const [type, setType] = useState('');
   const [status, setStatus] = useState('');
   const dispatch = useAppDispatch();
   const load = () =>
-    void dispatch(fetchPlatformHostels({ page, limit: 15, q: search, type, status }));
-  useEffect(load, [dispatch, page, search, type, status]);
+    void dispatch(fetchPlatformHostels({ page, limit: pageSize, q: search, type, status }));
+  useEffect(load, [dispatch, pageSize, page, search, type, status]);
   const q = asQuery(useAppSelector(selectPlatformHostels), load, true);
   const s = q.data?.summary;
   return (
@@ -54,7 +50,7 @@ export default function PlatformHostels() {
               setPage(1);
             }}
           />
-          <select
+          <Select
             className="input w-36"
             aria-label="Type"
             value={type}
@@ -67,8 +63,8 @@ export default function PlatformHostels() {
             <option>boys</option>
             <option>girls</option>
             <option>coed</option>
-          </select>
-          <select
+          </Select>
+          <Select
             className="input w-36"
             aria-label="Status"
             value={status}
@@ -80,7 +76,7 @@ export default function PlatformHostels() {
             <option value="">All statuses</option>
             <option>active</option>
             <option>inactive</option>
-          </select>
+          </Select>
         </div>
         {q.isLoading ? (
           <Skeleton />
@@ -177,12 +173,13 @@ export default function PlatformHostels() {
                     ) : null,
                 },
               ]}
-            />
-            <Pagination
-              page={q.data.meta.page}
-              limit={q.data.meta.limit}
-              total={q.data.meta.total}
-              onPage={setPage}
+              paging={{
+                onLimit: setPageSize,
+                page: q.data.meta.page,
+                limit: q.data.meta.limit,
+                total: q.data.meta.total,
+                onPage: setPage,
+              }}
             />
           </>
         )}

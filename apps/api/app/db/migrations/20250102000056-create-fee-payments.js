@@ -29,12 +29,23 @@ module.exports = {
             { fields: ['amount'], where: { amount: { [Op.gt]: 0 } } },
             ['mode', ['cash', 'upi', 'bank', 'cheque', 'card']],
           ],
-          fks: [fk('student_id', 'students'), fk('hostel_id', 'hostels'), fk('refund_of_id', 'fee_payments')],
+          fks: [
+            fk('student_id', 'students'),
+            fk('hostel_id', 'hostels'),
+            fk('refund_of_id', 'fee_payments'),
+          ],
         },
       );
-      await h.index(qi, tx, 'fee_payments', 'fee_payments_receipt_uq', ['organization_id', 'receipt_no'], {
-        unique: true,
-      });
+      await h.index(
+        qi,
+        tx,
+        'fee_payments',
+        'fee_payments_receipt_uq',
+        ['organization_id', 'receipt_no'],
+        {
+          unique: true,
+        },
+      );
       await h.index(qi, tx, 'fee_payments', 'fee_payments_student_idx', [
         'organization_id',
         'student_id',

@@ -46,8 +46,17 @@ router.post(
   '/password/change',
   validate(s.changePassword),
   asyncHandler(async (req, res) => {
-    if (req.auth.impersonatedBy) throw forbidden('A support session cannot change the user’s password');
-    ok(res, await svc.changePassword({ userId: req.auth.userId, sessionId: req.auth.sessionId, ...req.body, ...meta(req) }));
+    if (req.auth.impersonatedBy)
+      throw forbidden('A support session cannot change the user’s password');
+    ok(
+      res,
+      await svc.changePassword({
+        userId: req.auth.userId,
+        sessionId: req.auth.sessionId,
+        ...req.body,
+        ...meta(req),
+      }),
+    );
   }),
 );
 router.post(

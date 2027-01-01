@@ -20,7 +20,6 @@ const Home = lazy(() => import('./PlatformHome'));
 const Dashboard = lazy(() => import('./PlatformDashboard'));
 const Organizations = lazy(() => import('./PlatformOrganizations'));
 const Hostels = lazy(() => import('./PlatformHostels'));
-const Billing = lazy(() => import('./PlatformBilling'));
 const Audit = lazy(() => import('./PlatformAudit'));
 
 function Shell() {
@@ -50,10 +49,6 @@ function Shell() {
             <Icon name="building" size={16} />
             Organizations
           </NavLink>
-          <NavLink to="/platform/billing" className={link}>
-            <Icon name="wallet" size={16} />
-            Billing
-          </NavLink>
           {admin.role === 'super_admin' && (
             <NavLink to="/platform/audit" className={link}>
               <Icon name="list" size={16} />
@@ -78,7 +73,7 @@ function Shell() {
           </button>
         </div>
       </header>
-      <main className="mx-auto max-w-7xl p-4 lg:p-6">
+      <main className="w-full p-4 lg:p-6">
         <Suspense fallback={<Skeleton rows={6} />}>
           <Outlet />
         </Suspense>
@@ -119,7 +114,7 @@ export default function PlatformApp() {
           <Route path="dashboard" element={<Dashboard />} />
           <Route path="organizations" element={<Organizations />} />
           <Route path="hostels" element={<Hostels />} />
-          <Route path="billing" element={<Billing />} />
+          <Route path="billing" element={<Navigate to="/platform/organizations" replace />} />
           <Route
             path="audit"
             element={admin.role === 'super_admin' ? <Audit /> : <Navigate to="/platform" replace />}

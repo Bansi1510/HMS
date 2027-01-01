@@ -38,7 +38,12 @@ module.exports = {
   },
   async down(qi) {
     await qi.sequelize.transaction(async (tx) => {
-      for (const f of ['hms_prevent_mutation()', 'hms_set_updated_at()', 'app_user_id()', 'app_org_id()'])
+      for (const f of [
+        'hms_prevent_mutation()',
+        'hms_set_updated_at()',
+        'app_user_id()',
+        'app_org_id()',
+      ])
         await pg.dropFunction(qi, tx, f);
     });
   },

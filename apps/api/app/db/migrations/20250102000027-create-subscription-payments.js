@@ -1,6 +1,27 @@
 'use strict';
 const h = require('../migrationHelpers');
-const { T, Op, literal, id, uuid, str, chr, text, int, bool, json, date, num, ts, col, createdAt, updatedAt, orgId, createdBy, pg } = h;
+const {
+  T,
+  Op,
+  literal,
+  id,
+  uuid,
+  str,
+  chr,
+  text,
+  int,
+  bool,
+  json,
+  date,
+  num,
+  ts,
+  col,
+  createdAt,
+  updatedAt,
+  orgId,
+  createdBy,
+  pg,
+} = h;
 const gte0 = (f) => ({ fields: [f], where: { [f]: { [Op.gte]: 0 } } });
 const money = (o) => num(14, 2, o);
 const own = 'organization_id = app_org_id()';
@@ -35,15 +56,24 @@ module.exports = {
           checks: [
             ['method', ['razorpay', 'manual']],
             { fields: ['amount'], where: { amount: { [Op.gt]: 0 } } },
-            ['status', ['created', 'pending_verification', 'succeeded', 'failed', 'rejected', 'mismatch']],
+            [
+              'status',
+              ['created', 'pending_verification', 'succeeded', 'failed', 'rejected', 'mismatch'],
+            ],
           ],
         },
       );
-      await h.index(qi, tx, 'subscription_payments', 'sub_payments_invoice_idx', ['organization_id', 'invoice_id']);
+      await h.index(qi, tx, 'subscription_payments', 'sub_payments_invoice_idx', [
+        'organization_id',
+        'invoice_id',
+      ]);
       await h.addUpdatedAtTrigger(qi, 'subscription_payments', tx);
 
       await pg.enableRls(qi, tx, 'subscription_payments');
-      await pg.createPolicy(qi, tx, 'subscription_payments', 'pay_sel', { command: 'SELECT', using: own });
+      await pg.createPolicy(qi, tx, 'subscription_payments', 'pay_sel', {
+        command: 'SELECT',
+        using: own,
+      });
       await pg.createPolicy(qi, tx, 'subscription_payments', 'pay_ins', {
         command: 'INSERT',
         check: `${own} AND status IN ('created','pending_verification')`,
@@ -56,8 +86,16 @@ module.exports = {
 
       await pg.revoke(qi, tx, 'ALL', 'subscription_payments', 'hms_app');
       await pg.grant(qi, tx, 'SELECT, INSERT', 'subscription_payments', 'hms_app');
-      await pg.grant(qi, tx, 'UPDATE (razorpay_order_id, updated_at)', 'subscription_payments', 'hms_app');
-      await pg.ifRoleExists(qi, tx, 'hms_platform', [G('INSERT, UPDATE', 'subscription_payments', 'hms_platform')]);
+      await pg.grant(
+        qi,
+        tx,
+        'UPDATE (razorpay_order_id, updated_at)',
+        'subscription_payments',
+        'hms_app',
+      );
+      await pg.ifRoleExists(qi, tx, 'hms_platform', [
+        G('INSERT, UPDATE', 'subscription_payments', 'hms_platform'),
+      ]);
     });
   },
   async down(qi) {

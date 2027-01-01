@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import Select from '../../components/ui/Select';
 import { Grid } from '../../components/ui/Grid';
 import { useAppDispatch, useAppSelector } from '../../store/hooks';
 import {
@@ -65,6 +66,8 @@ const tone = (s: string) =>
       ignored: 'muted',
     }) as Record<string, any>
   )[s] || 'muted';
+const mine = (rows: any[], orgId?: string) =>
+  orgId ? rows.filter((r) => r.organization_id === orgId) : rows;
 const TABS = [
   'Manual payments',
   'Subscriptions',
@@ -75,13 +78,26 @@ const TABS = [
 ] as const;
 
 export default function PlatformBilling() {
+  return (
+    <>
+      <PageHeader title="Billing" />
+      <BillingPanel />
+    </>
+  );
+}
+
+/** Billing tabs. With `orgId` every list shows that organization only (no global Plans / webhook tabs). */
+export function BillingPanel({ orgId }: { orgId?: string }) {
   const [tab, setTab] = useState<(typeof TABS)[number]>('Manual payments');
   const { admin } = usePlatform();
   return (
     <>
-      <PageHeader title="Billing" />
       <div className="mb-4 flex flex-wrap gap-1 border-b border-line" role="tablist">
-        {TABS.filter((t) => t !== 'Operations' || admin.role === 'super_admin').map((t) => (
+        {TABS.filter((t) =>
+          orgId
+            ? t !== 'Plans' && t !== 'Operations'
+            : t !== 'Operations' || admin.role === 'super_admin',
+        ).map((t) => (
           <button
             key={t}
             role="tab"
@@ -93,11 +109,12 @@ export default function PlatformBilling() {
           </button>
         ))}
       </div>
-      {tab === 'Manual payments' && <Manual />}
-      {tab === 'Subscriptions' && <Subs />}
+      {tab === 'Manual payments' && <Manual orgId={orgId} />}
+      {tab === 'Subscriptions' && <Subs orgId={orgId} />}
       {tab === 'Plans' && <Plans />}
       {tab === 'Payments' && (
         <Table
+          orgId={orgId}
           path="/payments"
           cols={[
             ['organization_name', 'Organization'],
@@ -111,6 +128,7 @@ export default function PlatformBilling() {
       )}
       {tab === 'Invoices' && (
         <Table
+          orgId={orgId}
           path="/invoices"
           cols={[
             ['invoice_number', 'Invoice'],
@@ -127,7 +145,15 @@ export default function PlatformBilling() {
   );
 }
 
-function Table({ path, cols }: { path: string; cols: [string, string, ((v: any) => any)?][] }) {
+function Table({
+  path,
+  cols,
+  orgId,
+}: {
+  path: string;
+  cols: [string, string, ((v: any) => any)?][];
+  orgId?: string;
+}) {
   const dispatch = useAppDispatch();
   const thunk = path === '/payments' ? fetchPlatformPayments : fetchPlatformInvoices;
   const load = () => void dispatch(thunk());
@@ -143,7 +169,7 @@ function Table({ path, cols }: { path: string; cols: [string, string, ((v: any) 
       ) : (
         <Grid
           label="Billing records"
-          rows={q.data.map((r: any, i: number) => ({ __i: i, ...r }))}
+          rows={mine(q.data, orgId).map((r: any, i: number) => ({ __i: i, ...r }))}
           keyField="__i"
           columns={cols.map(([k, h, fm]: any) => ({
             key: k,
@@ -156,7 +182,7 @@ function Table({ path, cols }: { path: string; cols: [string, string, ((v: any) 
   );
 }
 
-function Manual() {
+function Manual({ orgId }: { orgId?: string }) {
   const { admin } = usePlatform();
   const { toast } = useToast();
   const dispatch = useAppDispatch();
@@ -216,7 +242,7 @@ function Manual() {
           ) : (
             <Grid
               label="Manual payments"
-              rows={q.data}
+              rows={mine(q.data, orgId)}
               columns={[
                 {
                   key: 'organization_name',
@@ -335,7 +361,7 @@ function Manual() {
   );
 }
 
-function Subs() {
+function Subs({ orgId }: { orgId?: string }) {
   const { admin } = usePlatform();
   const { toast } = useToast();
   const dispatch = useAppDispatch();
@@ -365,7 +391,7 @@ function Subs() {
   };
   return (
     <>
-      <select
+      <Select
         className="input mb-3 max-w-[200px]"
         aria-label="Filter by status"
         value={status}
@@ -375,7 +401,7 @@ function Subs() {
         {['trialing', 'active', 'past_due', 'expired', 'cancelled'].map((s) => (
           <option key={s}>{s}</option>
         ))}
-      </select>
+      </Select>
       {q.isLoading ? (
         <Skeleton />
       ) : q.isError ? (
@@ -387,7 +413,7 @@ function Subs() {
           ) : (
             <Grid
               label="Subscriptions"
-              rows={q.data}
+              rows={mine(q.data, orgId)}
               columns={[
                 {
                   key: 'organization_name',

@@ -19,7 +19,10 @@ module.exports = {
         },
         { fks: [fk('student_id', 'students'), fk('allocation_id', 'bed_allocations')] },
       );
-      await h.index(qi, tx, 'security_deposits', 'deposits_student_idx', ['organization_id', 'student_id']);
+      await h.index(qi, tx, 'security_deposits', 'deposits_student_idx', [
+        'organization_id',
+        'student_id',
+      ]);
       await h.addUpdatedAtTrigger(qi, 'security_deposits', tx);
       await h.enableTenantRls(qi, 'security_deposits', tx);
     });

@@ -3,12 +3,29 @@
 // right enforceable; only modules listed in permissions.js IMPLEMENTED_MODULES are.
 const STD = ['view', 'add', 'edit', 'delete', 'export', 'print'];
 const VIEW = ['view'];
-const m = (code, name, route, actions = STD, icon) => ({
+// One right per dashboard insight (dashboard.view only opens the page; each insight needs its own right).
+const DASHBOARD_INSIGHTS = [
+  'occupancy',
+  'students',
+  'attendance',
+  'leave',
+  'finance',
+  'mess',
+  'visitors',
+  'staff',
+  'maintenance',
+  'inventory',
+  'subscription',
+  'activity',
+];
+// `gate`: the plan-feature group that controls this module when it is listed under another group (e.g. Master Setup).
+const m = (code, name, route, actions = STD, icon, gate) => ({
   code,
   name,
   route,
   actions,
   icon: icon || code,
+  ...(gate ? { gate } : {}),
 });
 
 const GROUPS = [
@@ -16,31 +33,18 @@ const GROUPS = [
     code: 'dashboard',
     name: 'Dashboard',
     icon: 'dashboard',
-    modules: [m('dashboard', 'Dashboard', '/dashboard', VIEW)],
+    modules: [
+      m('dashboard', 'Dashboard', '/dashboard', [
+        'view',
+        ...DASHBOARD_INSIGHTS.map((i) => `view_${i}`),
+      ]),
+    ],
   },
   {
     code: 'administration',
     name: 'Administration',
     icon: 'shield',
     modules: [
-      m('permission_group', 'Permission Groups', '/admin/permission-groups', [
-        'view',
-        'add',
-        'edit',
-        'delete',
-      ]),
-      m('permission_module', 'Permission Modules', '/admin/permission-modules', [
-        'view',
-        'add',
-        'edit',
-        'delete',
-      ]),
-      m('permission_right', 'Permission Rights', '/admin/permission-rights', [
-        'view',
-        'add',
-        'edit',
-        'delete',
-      ]),
       m('role', 'Roles & Rights', '/admin/roles', [
         'view',
         'add',
@@ -50,13 +54,9 @@ const GROUPS = [
         'assign_permission',
       ]),
       m('user_role', 'User Roles', '/admin/user-roles', ['view', 'add', 'delete']),
-      m('organization', 'Organization Profile', '/admin/organization', ['view', 'edit']),
-      m('branch', 'Branches', '/admin/branches'),
-      m('org_setting', 'Settings', '/admin/settings', ['view', 'edit']),
       m('audit_log', 'Audit Logs', '/admin/audit-logs', ['view', 'export']),
       m('file', 'File Management', '/admin/files', ['view', 'add', 'delete']),
       m('org_user', 'Users', '/admin/users', ['view', 'add', 'edit', 'delete']),
-      m('menu_order', 'Menu Order', '/admin/menu-order', ['view', 'edit']),
     ],
   },
   {
@@ -85,10 +85,8 @@ const GROUPS = [
       m('hostel', 'Hostels', '/hostels'),
       m('building', 'Buildings', '/buildings'),
       m('floor', 'Floors', '/floors'),
-      m('room_type', 'Room Types', '/room-types'),
       m('room', 'Rooms', '/rooms'),
       m('bed', 'Beds', '/beds'),
-      m('facility', 'Facilities', '/facilities'),
     ],
   },
   {
@@ -134,8 +132,6 @@ const GROUPS = [
     name: 'Finance',
     icon: 'wallet',
     modules: [
-      m('fee_category', 'Fee Categories', '/fees/categories'),
-      m('fee_structure', 'Fee Structures', '/fees/structures'),
       m('fee_invoice', 'Fee Invoices', '/fees/invoices', [...STD, 'cancel']),
       m('fee_payment', 'Fee Payments', '/fees/payments', [
         'view',
@@ -173,7 +169,6 @@ const GROUPS = [
     name: 'Mess',
     icon: 'utensils',
     modules: [
-      m('mess_plan', 'Mess Plans', '/mess/plans'),
       m('mess_menu', 'Menus', '/mess/menus'),
       m('mess_subscription', 'Mess Subscriptions', '/mess/subscriptions'),
       m('mess_attendance', 'Mess Attendance', '/mess/attendance', [
@@ -207,7 +202,6 @@ const GROUPS = [
         'edit',
         'export',
       ]),
-      m('shift', 'Shifts', '/staff/shifts'),
       m('salary', 'Salary', '/staff/salary', [...STD, 'approve']),
     ],
   },
@@ -227,7 +221,6 @@ const GROUPS = [
     modules: [
       m('inventory_item', 'Items & Stock', '/inventory'),
       m('asset', 'Assets', '/assets'),
-      m('vendor', 'Vendors', '/vendors'),
       m('purchase_order', 'Purchase Orders', '/purchase-orders', [...STD, 'approve', 'cancel']),
     ],
   },
@@ -235,16 +228,64 @@ const GROUPS = [
     code: 'communication',
     name: 'Communication',
     icon: 'bell',
-    modules: [
-      m('notification_template', 'Templates', '/communication/templates'),
-      m('announcement', 'Announcements', '/announcements'),
-    ],
+    modules: [m('announcement', 'Announcements', '/announcements')],
   },
   {
     code: 'reports',
     name: 'Reports',
     icon: 'chart',
     modules: [m('report', 'Reports', '/reports', ['view', 'export', 'print'])],
+  },
+  {
+    code: 'master',
+    name: 'Master Setup',
+    icon: 'lucide:database',
+    modules: [
+      m('permission_group', 'Permission Groups', '/admin/permission-groups', [
+        'view',
+        'add',
+        'edit',
+        'delete',
+      ]),
+      m('permission_module', 'Permission Modules', '/admin/permission-modules', [
+        'view',
+        'add',
+        'edit',
+        'delete',
+      ]),
+      m('permission_right', 'Permission Rights', '/admin/permission-rights', [
+        'view',
+        'add',
+        'edit',
+        'delete',
+      ]),
+      m('branch', 'Branches', '/admin/branches'),
+      m('room_type', 'Room Types', '/room-types'),
+      m('facility', 'Facilities', '/facilities'),
+      m('fee_category', 'Fee Categories', '/fees/categories'),
+      m('fee_structure', 'Fee Structures', '/fees/structures'),
+      m('mess_plan', 'Mess Plans', '/mess/plans', STD, undefined, 'mess'),
+      m('shift', 'Shifts', '/staff/shifts', STD, undefined, 'staff'),
+      m('vendor', 'Vendors', '/vendors', STD, undefined, 'inventory'),
+      m(
+        'notification_template',
+        'Templates',
+        '/communication/templates',
+        STD,
+        undefined,
+        'communication',
+      ),
+    ],
+  },
+  {
+    code: 'settings',
+    name: 'Settings',
+    icon: 'lucide:settings',
+    modules: [
+      m('organization', 'Organization Profile', '/admin/organization', ['view', 'edit']),
+      m('org_setting', 'Settings', '/admin/settings', ['view', 'edit']),
+      m('menu_order', 'Menu Order', '/admin/menu-order', ['view', 'edit']),
+    ],
   },
 ];
 
@@ -255,7 +296,7 @@ const allKeys = () =>
 const moduleActions = (code) =>
   GROUPS.flatMap((g) => g.modules).find((x) => x.code === code)?.actions || null;
 
-module.exports = { GROUPS, STD, RESERVED_PREFIXES, allKeys, moduleActions };
+module.exports = { GROUPS, STD, DASHBOARD_INSIGHTS, RESERVED_PREFIXES, allKeys, moduleActions };
 
 // ---- plan gating helpers (used by API + web) ----
 // Groups every plan includes. All other groups need a `group.<code>` flag on the plan (default deny).
@@ -269,9 +310,17 @@ const ALWAYS_ON_GROUPS = [
   'finance',
   'attendance',
   'reports',
+  'master',
+  'settings',
 ];
-const groupOfModule = (moduleCode) =>
-  GROUPS.find((g) => g.modules.some((x) => x.code === moduleCode))?.code || null;
+// Plan gate of a module: its own `gate` group when set, else the group it is listed under.
+const groupOfModule = (moduleCode) => {
+  for (const g of GROUPS) {
+    const mod = g.modules.find((x) => x.code === moduleCode);
+    if (mod) return mod.gate || g.code;
+  }
+  return null;
+};
 const LIMIT_KEYS = [
   'max_branches',
   'max_hostels',

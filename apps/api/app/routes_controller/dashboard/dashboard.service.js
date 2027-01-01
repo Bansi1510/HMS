@@ -17,6 +17,8 @@ const {
 const { scopeOf } = require('../../helpers/tenantSql');
 const { inScope, countBy } = require('../../helpers/query');
 const { lastMonths, monthStart } = require('../../helpers/months');
+const { insights } = require('./hostel.insights');
+const { opsInsights } = require('./ops.insights');
 const subscriptionService = require('../billing/subscription.service');
 
 const gate = (perms, key) => perms.can(key, { anyScope: true });
@@ -27,20 +29,25 @@ const scoped = (perms, key, column = 'hostelId') => {
   return s === null ? {} : { [column]: inScope(s) };
 };
 
-async function build(ctx, perms) {
+async function build(ctx, perms, range = 'month') {
   const out = { generatedAt: new Date().toISOString() };
   const t = { transaction: ctx.transaction };
   const org = { organizationId: ctx.organizationId };
 
-  if (gate(perms, 'bed.view')) {
-    const by = await countBy(Bed, { ...org, ...scoped(perms, 'bed.view') }, 'status', ctx);
+  if (gate(perms, 'dashboard.view_occupancy')) {
+    const by = await countBy(
+      Bed,
+      { ...org, ...scoped(perms, 'dashboard.view_occupancy') },
+      'status',
+      ctx,
+    );
     const c = Object.fromEntries(
       ['available', 'occupied', 'reserved', 'maintenance'].map((k) => [k, n(by[k])]),
     );
     const total = Object.values(c).reduce((a, b) => a + b, 0);
     const usable = total - c.maintenance;
     const hs = await Hostel.findAll({
-      where: { ...org, ...scoped(perms, 'bed.view', 'id') },
+      where: { ...org, ...scoped(perms, 'dashboard.view_occupancy', 'id') },
       attributes: ['id', 'name', 'type'],
       order: [['name', 'ASC']],
       limit: 50,
@@ -75,9 +82,9 @@ async function build(ctx, perms) {
     };
   }
 
-  if (gate(perms, 'student.view')) {
+  if (gate(perms, 'dashboard.view_students')) {
     // Hostel-scoped roles only see students of their hostels (unassigned students are org-wide data).
-    const base = { ...org, ...scoped(perms, 'student.view') };
+    const base = { ...org, ...scoped(perms, 'dashboard.view_students') };
     const status = Object.entries(await countBy(Student, base, 'status', ctx)).map(([s, c]) => ({
       status: s,
       n: c,
@@ -112,8 +119,8 @@ async function build(ctx, perms) {
     };
   }
 
-  if (gate(perms, 'allocation.view')) {
-    const sc = scoped(perms, 'allocation.view');
+  if (gate(perms, 'dashboard.view_occupancy')) {
+    const sc = scoped(perms, 'dashboard.view_occupancy');
     const months = lastMonths(6);
     const since = months[0].from;
     const rows = await BedAllocation.findAll({
@@ -154,25 +161,25 @@ async function build(ctx, perms) {
     }));
   }
 
-  if (gate(perms, 'student_admission.view')) {
+  if (gate(perms, 'dashboard.view_students')) {
     out.admissions = Object.entries(
       await countBy(
         StudentAdmission,
-        { ...org, ...scoped(perms, 'student_admission.view') },
+        { ...org, ...scoped(perms, 'dashboard.view_students') },
         'status',
         ctx,
       ),
     ).map(([s, c]) => ({ status: s, n: c }));
   }
 
-  if (gate(perms, 'student_document.view')) {
+  if (gate(perms, 'dashboard.view_students')) {
     out.pendingDocuments = await StudentDocument.count({
       where: { ...org, status: 'pending' },
       ...t,
     });
   }
 
-  if (gate(perms, 'deposit.view')) {
+  if (gate(perms, 'dashboard.view_finance')) {
     const sums = async (extra = {}) => {
       const rows = await DepositTransaction.findAll({
         where: { ...org, ...extra },
@@ -195,7 +202,7 @@ async function build(ctx, perms) {
     };
   }
 
-  if (gate(perms, 'subscription.view')) {
+  if (gate(perms, 'dashboard.view_subscription')) {
     try {
       const s = await subscriptionService.current(ctx);
       out.subscription = {
@@ -211,7 +218,7 @@ async function build(ctx, perms) {
     }
   }
 
-  if (perms.isOwner || gate(perms, 'org_user.view')) {
+  if (gate(perms, 'dashboard.view_activity')) {
     const logs = await AuditLog.findAll({
       where: org,
       include: [{ model: User, as: 'actor', attributes: ['name'], required: false }],
@@ -227,6 +234,10 @@ async function build(ctx, perms) {
       actor_name: l.actor?.name ?? null,
     }));
   }
+  // Per-insight aggregates over every hostel the caller may see for that insight (same blocks as a hostel dashboard).
+  const allow = (k) =>
+    gate(perms, 'dashboard.view_' + k) ? scoped(perms, 'dashboard.view_' + k) : null;
+  Object.assign(out, await insights(ctx, allow, range), await opsInsights(ctx, allow));
   return out;
 }
 module.exports = { build };

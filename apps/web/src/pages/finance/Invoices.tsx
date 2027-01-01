@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
+import Select from '../../components/ui/Select';
+import { usePageSize } from '../../hooks/usePageSize';
 import { Grid } from '../../components/ui/Grid';
 import { useAppDispatch, useAppSelector } from '../../store/hooks';
 import {
@@ -17,7 +19,6 @@ import {
   ErrorState,
   Field,
   PageHeader,
-  Pagination,
   Skeleton,
   Spinner,
   errMsg,
@@ -69,14 +70,14 @@ function Generate({ onClose, onDone }: { onClose: () => void; onDone: () => void
       }
     >
       <Field label="Hostel" required>
-        <select className="input" value={hostelId} onChange={(e) => setHostelId(e.target.value)}>
+        <Select className="input" value={hostelId} onChange={(e) => setHostelId(e.target.value)}>
           <option value="">Select…</option>
           {hostels.opts.map((o) => (
             <option key={o.value} value={o.value}>
               {o.label}
             </option>
           ))}
-        </select>
+        </Select>
       </Field>
       <div className="grid gap-x-3 sm:grid-cols-2">
         <Field label="Month" required>
@@ -173,7 +174,7 @@ function Create({ onClose, onDone }: { onClose: () => void; onDone: () => void }
       {lines.map((l, i) => (
         <div key={i} className="grid items-end gap-x-2 sm:grid-cols-[1fr_2fr_8rem_auto]">
           <Field label={i === 0 ? 'Category' : ''}>
-            <select
+            <Select
               className="input"
               value={l.categoryId}
               onChange={(e) => set(i, 'categoryId', e.target.value)}
@@ -184,7 +185,7 @@ function Create({ onClose, onDone }: { onClose: () => void; onDone: () => void }
                   {o.label}
                 </option>
               ))}
-            </select>
+            </Select>
           </Field>
           <Field label={i === 0 ? 'Description' : ''}>
             <input
@@ -314,6 +315,7 @@ export default function Invoices() {
   const { can } = useAuth();
   const dispatch = useAppDispatch();
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = usePageSize();
   const [search, setSearch] = useState('');
   const [status, setStatus] = useState('');
   const [overdue, setOverdue] = useState(false);
@@ -324,9 +326,9 @@ export default function Invoices() {
   const load = useCallback(
     () =>
       void dispatch(
-        fetchInvoices({ page, limit: 10, q: search, status, overdue: overdue ? 'true' : '' }),
+        fetchInvoices({ page, limit: pageSize, q: search, status, overdue: overdue ? 'true' : '' }),
       ),
-    [dispatch, page, search, status, overdue],
+    [dispatch, pageSize, page, search, status, overdue],
   );
   useEffect(load, [load]);
   const refresh = load;
@@ -362,7 +364,7 @@ export default function Invoices() {
               setPage(1);
             }}
           />
-          <select
+          <Select
             className="input max-w-[11rem]"
             aria-label="Status"
             value={status}
@@ -375,7 +377,7 @@ export default function Invoices() {
             {['open', 'partial', 'paid', 'cancelled'].map((s) => (
               <option key={s}>{s}</option>
             ))}
-          </select>
+          </Select>
           <label className="flex items-center gap-1 text-sm">
             <input
               type="checkbox"
@@ -472,12 +474,13 @@ export default function Invoices() {
                   ),
                 },
               ]}
-            />
-            <Pagination
-              page={list.data.meta!.page}
-              limit={list.data.meta!.limit}
-              total={list.data.meta!.total}
-              onPage={setPage}
+              paging={{
+                onLimit: setPageSize,
+                page: list.data.meta!.page,
+                limit: list.data.meta!.limit,
+                total: list.data.meta!.total,
+                onPage: setPage,
+              }}
             />
           </>
         )}

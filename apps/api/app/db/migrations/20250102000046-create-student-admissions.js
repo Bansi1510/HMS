@@ -45,9 +45,16 @@ module.exports = {
           ],
         },
       );
-      await h.index(qi, tx, 'student_admissions', 'admissions_no_uq', ['organization_id', 'application_no'], {
-        unique: true,
-      });
+      await h.index(
+        qi,
+        tx,
+        'student_admissions',
+        'admissions_no_uq',
+        ['organization_id', 'application_no'],
+        {
+          unique: true,
+        },
+      );
       await h.index(
         qi,
         tx,

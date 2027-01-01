@@ -24,10 +24,17 @@ module.exports = {
           ],
         },
       );
-      await h.index(qi, tx, 'room_types', 'room_types_name_uq', ['organization_id', h.lower('name')], {
-        unique: true,
-        where: h.live,
-      });
+      await h.index(
+        qi,
+        tx,
+        'room_types',
+        'room_types_name_uq',
+        ['organization_id', h.lower('name')],
+        {
+          unique: true,
+          where: h.live,
+        },
+      );
       await h.addUpdatedAtTrigger(qi, 'room_types', tx);
       await h.enableTenantRls(qi, 'room_types', tx);
     });

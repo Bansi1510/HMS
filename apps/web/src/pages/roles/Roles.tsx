@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { DeleteDialog } from '../../components/ui/DeleteDialog';
 import { Grid } from '../../components/ui/Grid';
 import { useNavigate } from 'react-router-dom';
 import { useAppDispatch, useAppSelector } from '../../store/hooks';
@@ -14,7 +15,7 @@ import { firstLoad, useAction } from '../../slices/auth/ui';
 import { failureError } from '../../service/failure';
 import { useAuth } from '../../lib/auth';
 import { useToast } from '../../components/ui/Toast';
-import { Modal, Confirm } from '../../components/ui/Modal';
+import { Modal } from '../../components/ui/Modal';
 import { Badge, Empty, ErrorState, Field, PageHeader, Skeleton } from '../../components/ui/Common';
 import { Icon } from '../../components/ui/Icon';
 
@@ -51,7 +52,6 @@ export default function Roles() {
   const save = useAction();
   const cloneM = useAction();
   const toggle = useAction();
-  const remove = useAction();
   const doSave = () =>
     save.run(saveRole({ id: edit?.id, name, description: desc }), () => {
       toast('success', 'Role saved');
@@ -69,16 +69,6 @@ export default function Roles() {
       toast('success', 'Role updated');
       refresh();
     });
-  const doRemove = () =>
-    remove.run(
-      deleteRole(del!.id),
-      () => {
-        toast('success', 'Role removed');
-        setDel(null);
-        refresh();
-      },
-      () => setDel(null),
-    );
 
   const open = (r?: Role) => {
     setEdit(r ?? {});
@@ -282,14 +272,15 @@ export default function Roles() {
           Copies all rights; you can only copy rights you hold yourself.
         </p>
       </Modal>
-      <Confirm
-        open={!!del}
-        danger
-        title="Delete role"
-        message={`Delete “${del?.name}”? Roles that were ever assigned are deactivated instead, to keep history.`}
-        confirmText="Delete"
-        busy={remove.pending}
-        onConfirm={doRemove}
+      <DeleteDialog
+        target={del ? { id: del.id, name: String(del?.name ?? '') } : null}
+        entity={'role'}
+        singular={'role'}
+        onDelete={(id) => dispatch(deleteRole(id)).unwrap()}
+        onDeleted={() => {
+          toast('success', 'Role removed');
+          refresh();
+        }}
         onClose={() => setDel(null)}
       />
     </>

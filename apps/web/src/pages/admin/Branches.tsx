@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
+import { DeleteDialog } from '../../components/ui/DeleteDialog';
+import { usePageSize } from '../../hooks/usePageSize';
 import { Grid } from '../../components/ui/Grid';
 import { useAppDispatch, useAppSelector } from '../../store/hooks';
 import { deleteBranch, fetchBranches, saveBranch } from '../../slices/branch/thunk';
@@ -7,16 +9,8 @@ import { firstLoad, useAction } from '../../slices/auth/ui';
 import { failureError } from '../../service/failure';
 import { useAuth } from '../../lib/auth';
 import { useToast } from '../../components/ui/Toast';
-import { Modal, Confirm } from '../../components/ui/Modal';
-import {
-  Badge,
-  Empty,
-  ErrorState,
-  Field,
-  PageHeader,
-  Pagination,
-  Skeleton,
-} from '../../components/ui/Common';
+import { Modal } from '../../components/ui/Modal';
+import { Badge, Empty, ErrorState, Field, PageHeader, Skeleton } from '../../components/ui/Common';
 import { Icon } from '../../components/ui/Icon';
 
 interface Branch {
@@ -46,11 +40,12 @@ export default function Branches() {
   const { toast } = useToast();
   const dispatch = useAppDispatch();
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = usePageSize();
   const [search, setSearch] = useState('');
   const q = useAppSelector(selectBranches);
   const load = useCallback(
-    () => void dispatch(fetchBranches({ page, limit: 10, q: search })),
-    [dispatch, page, search],
+    () => void dispatch(fetchBranches({ page, limit: pageSize, q: search })),
+    [dispatch, pageSize, page, search],
   );
   useEffect(load, [load]);
   const [form, setForm] = useState<Branch | 'new' | null>(null);
@@ -66,7 +61,6 @@ export default function Branches() {
     );
   };
   const save = useAction();
-  const remove = useAction();
   const doSave = () => {
     {
       const body = Object.fromEntries(
@@ -88,16 +82,6 @@ export default function Branches() {
       });
     }
   };
-  const doRemove = () =>
-    remove.run(
-      deleteBranch(del!.id),
-      () => {
-        toast('success', 'Branch deleted');
-        setDel(null);
-        done();
-      },
-      () => setDel(null),
-    );
   const f = (k: string) => ({
     value: v[k],
     onChange: (e: React.ChangeEvent<HTMLInputElement>) => setV({ ...v, [k]: e.target.value }),
@@ -189,12 +173,13 @@ export default function Branches() {
                   ),
                 },
               ]}
-            />
-            <Pagination
-              page={q.data.meta!.page}
-              limit={q.data.meta!.limit}
-              total={q.data.meta!.total}
-              onPage={setPage}
+              paging={{
+                onLimit: setPageSize,
+                page: q.data.meta!.page,
+                limit: q.data.meta!.limit,
+                total: q.data.meta!.total,
+                onPage: setPage,
+              }}
             />
           </>
         )}
@@ -245,14 +230,15 @@ export default function Branches() {
           <input className="input" {...f('address')} />
         </Field>
       </Modal>
-      <Confirm
-        open={!!del}
-        danger
-        title="Delete branch"
-        message={`Delete branch “${del?.name}”? An organization must keep at least one branch.`}
-        confirmText="Delete"
-        busy={remove.pending}
-        onConfirm={doRemove}
+      <DeleteDialog
+        target={del ? { id: del.id, name: String(del?.name ?? '') } : null}
+        entity={'branch'}
+        singular={'branch'}
+        onDelete={(id) => dispatch(deleteBranch(id)).unwrap()}
+        onDeleted={() => {
+          toast('success', 'Branch deleted');
+          done();
+        }}
         onClose={() => setDel(null)}
       />
     </>

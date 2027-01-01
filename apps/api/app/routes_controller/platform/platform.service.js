@@ -295,6 +295,8 @@ async function organizationDetail(id) {
     status: o.status,
     email: o.email,
     phone: o.phone,
+    address: o.address,
+    pincode: o.pincode,
     city: o.city,
     state: o.state,
     timezone: o.timezone,

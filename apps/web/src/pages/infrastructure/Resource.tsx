@@ -1,4 +1,7 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { DeleteDialog } from '../../components/ui/DeleteDialog';
+import Select from '../../components/ui/Select';
+import { usePageSize } from '../../hooks/usePageSize';
 import { Grid } from '../../components/ui/Grid';
 import { useAppDispatch, useAppSelector } from '../../store/hooks';
 import { useAction } from '../../hooks/useAction';
@@ -13,14 +16,12 @@ import {
 import { selectResource } from '../../slices/resource/reducer';
 import { useAuth } from '../../lib/auth';
 import { useToast } from '../../components/ui/Toast';
-import { Modal, Confirm } from '../../components/ui/Modal';
+import { Modal } from '../../components/ui/Modal';
 import {
-  Badge,
   Empty,
   ErrorState,
   Field,
   PageHeader,
-  Pagination,
   Skeleton,
   Spinner,
   errMsg,
@@ -98,7 +99,7 @@ function RemoteSelect({
   const { rows, loading } = useOptions(f.remote!.path, f.remote!.label);
   const shown = f.remote!.filter ? rows.filter((r) => f.remote!.filter!(r, form)) : rows;
   return (
-    <select
+    <Select
       className="input"
       value={form[f.key] ?? ''}
       disabled={loading}
@@ -110,7 +111,7 @@ function RemoteSelect({
           {f.remote!.label(r)}
         </option>
       ))}
-    </select>
+    </Select>
   );
 }
 export function FieldInput({
@@ -128,13 +129,13 @@ export function FieldInput({
       {f.remote ? (
         <RemoteSelect f={f} form={form} set={set} />
       ) : f.type === 'select' ? (
-        <select className="input" value={form[f.key] ?? ''} onChange={(e) => set(e.target.value)}>
+        <Select className="input" value={form[f.key] ?? ''} onChange={(e) => set(e.target.value)}>
           {f.options!.map((o) => (
             <option key={o.value} value={o.value}>
               {o.label}
             </option>
           ))}
-        </select>
+        </Select>
       ) : f.type === 'textarea' ? (
         <textarea
           className="input"
@@ -163,6 +164,7 @@ export default function Resource(p: ResourceProps) {
   const { toast } = useToast();
   const dispatch = useAppDispatch();
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = usePageSize();
   const [search, setSearch] = useState('');
   const [flt, setFlt] = useState<Record<string, string>>({});
   const q = useAppSelector(selectResource(p.path));
@@ -170,10 +172,10 @@ export default function Resource(p: ResourceProps) {
   const load = useCallback(
     () =>
       void dispatch(
-        fetchResource({ path: p.path, params: { page, limit: 10, q: search, ...flt } }),
+        fetchResource({ path: p.path, params: { page, limit: pageSize, q: search, ...flt } }),
       ),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [dispatch, p.path, page, search, fltKey],
+    [dispatch, p.path, pageSize, page, search, fltKey],
   );
   useEffect(() => load(), [load]);
   const refresh = () => {
@@ -209,17 +211,6 @@ export default function Resource(p: ResourceProps) {
       onError: (e) => toast('error', errMsg(e)),
     },
   );
-  const remove = useAction(() => dispatch(deleteResource({ path: p.path, id: del.id })).unwrap(), {
-    onSuccess: () => {
-      toast('success', `${p.singular} deleted`);
-      setDel(null);
-      refresh();
-    },
-    onError: (e) => {
-      toast('error', errMsg(e));
-      setDel(null);
-    },
-  });
   const missing = p.fields.some(
     (f) => f.required && (!(isNew || !f.createOnly) ? false : String(v[f.key] ?? '').trim() === ''),
   );
@@ -325,12 +316,13 @@ export default function Resource(p: ResourceProps) {
                   ),
                 },
               ]}
-            />
-            <Pagination
-              page={q.data.meta!.page}
-              limit={q.data.meta!.limit}
-              total={q.data.meta!.total}
-              onPage={setPage}
+              paging={{
+                onLimit: setPageSize,
+                page: q.data.meta!.page,
+                limit: q.data.meta!.limit,
+                total: q.data.meta!.total,
+                onPage: setPage,
+              }}
             />
           </>
         )}
@@ -362,14 +354,17 @@ export default function Resource(p: ResourceProps) {
           ))}
         </div>
       </Modal>
-      <Confirm
-        open={!!del}
-        danger
-        title={`Delete ${p.singular.toLowerCase()}`}
-        message={`Delete “${del?.name ?? del?.room_no ?? del?.bed_no ?? ''}”? ${p.deleteHint ?? ''}`}
-        confirmText="Delete"
-        busy={remove.isPending}
-        onConfirm={() => remove.mutate()}
+      <DeleteDialog
+        target={
+          del ? { id: del.id, name: String(del?.name ?? del?.room_no ?? del?.bed_no ?? '') } : null
+        }
+        entity={p.perm}
+        singular={p.singular.toLowerCase()}
+        onDelete={(id) => dispatch(deleteResource({ path: p.path, id })).unwrap()}
+        onDeleted={() => {
+          toast('success', `${p.singular} deleted`);
+          refresh();
+        }}
         onClose={() => setDel(null)}
       />
     </>
@@ -387,7 +382,7 @@ function Filter({
   const remote = useOptions(f.remote?.path ?? '/hostels', f.remote?.label ?? ((r: any) => r.name));
   const opts = f.options ?? (f.remote ? remote.opts : []);
   return (
-    <select
+    <Select
       className="input max-w-[200px]"
       aria-label={f.label}
       value={value}
@@ -399,6 +394,6 @@ function Filter({
           {o.label}
         </option>
       ))}
-    </select>
+    </Select>
   );
 }

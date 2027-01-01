@@ -23,8 +23,14 @@ module.exports = {
           fks: [fk('payment_id', 'fee_payments'), fk('invoice_id', 'fee_invoices')],
         },
       );
-      await h.index(qi, tx, 'fee_payment_allocations', 'fee_alloc_payment_idx', ['organization_id', 'payment_id']);
-      await h.index(qi, tx, 'fee_payment_allocations', 'fee_alloc_invoice_idx', ['organization_id', 'invoice_id']);
+      await h.index(qi, tx, 'fee_payment_allocations', 'fee_alloc_payment_idx', [
+        'organization_id',
+        'payment_id',
+      ]);
+      await h.index(qi, tx, 'fee_payment_allocations', 'fee_alloc_invoice_idx', [
+        'organization_id',
+        'invoice_id',
+      ]);
       await h.makeImmutable(qi, 'fee_payment_allocations', tx);
       await pg.revoke(qi, tx, 'UPDATE, DELETE', 'fee_payment_allocations', 'hms_app');
       await h.enableTenantRls(qi, 'fee_payment_allocations', tx);

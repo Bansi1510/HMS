@@ -40,8 +40,11 @@ export function NoteAction({
   onDone,
   danger,
   extra,
+  tip,
 }: {
   label: ReactNode;
+  /** Tooltip / accessible name for the button when its label is an icon. */
+  tip?: string;
   title: string;
   path: string;
   min?: number;
@@ -77,7 +80,9 @@ export function NoteAction({
   return (
     <>
       <button
-        className={`btn-light btn-sm ${danger ? 'text-danger' : ''}`}
+        className={`btn-light btn-sm ${danger ? 'text-danger' : ''}${tip ? ' btn-icon' : ''}`}
+        title={tip}
+        aria-label={tip}
         onClick={() => setOpen(true)}
       >
         {label}

@@ -25,18 +25,35 @@ module.exports = {
             ['status', ['active', 'paused', 'ended']],
             {
               fields: ['to_date'],
-              where: { [Op.or]: [{ to_date: null }, { to_date: { [Op.gte]: literal('from_date') } }] },
+              where: {
+                [Op.or]: [{ to_date: null }, { to_date: { [Op.gte]: literal('from_date') } }],
+              },
             },
           ],
-          fks: [fk('hostel_id', 'hostels'), fk('student_id', 'students'), fk('plan_id', 'mess_plans')],
+          fks: [
+            fk('hostel_id', 'hostels'),
+            fk('student_id', 'students'),
+            fk('plan_id', 'mess_plans'),
+          ],
         },
       );
       // a student has at most one running (active or paused) subscription
-      await h.index(qi, tx, 'mess_subscriptions', 'mess_sub_running_uq', ['organization_id', 'student_id'], {
-        unique: true,
-        where: { status: { [Op.in]: ['active', 'paused'] } },
-      });
-      await h.index(qi, tx, 'mess_subscriptions', 'mess_sub_hostel_idx', ['organization_id', 'hostel_id', 'status']);
+      await h.index(
+        qi,
+        tx,
+        'mess_subscriptions',
+        'mess_sub_running_uq',
+        ['organization_id', 'student_id'],
+        {
+          unique: true,
+          where: { status: { [Op.in]: ['active', 'paused'] } },
+        },
+      );
+      await h.index(qi, tx, 'mess_subscriptions', 'mess_sub_hostel_idx', [
+        'organization_id',
+        'hostel_id',
+        'status',
+      ]);
       await h.addUpdatedAtTrigger(qi, 'mess_subscriptions', tx);
       await h.enableTenantRls(qi, 'mess_subscriptions', tx);
     });

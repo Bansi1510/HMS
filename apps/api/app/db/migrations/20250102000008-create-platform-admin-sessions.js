@@ -18,9 +18,16 @@ module.exports = {
         created_at: createdAt,
         updated_at: updatedAt,
       });
-      await h.index(qi, tx, 'platform_admin_sessions', 'platform_sessions_admin_idx', ['admin_id'], {
-        where: { revoked_at: null },
-      });
+      await h.index(
+        qi,
+        tx,
+        'platform_admin_sessions',
+        'platform_sessions_admin_idx',
+        ['admin_id'],
+        {
+          where: { revoked_at: null },
+        },
+      );
       await h.addUpdatedAtTrigger(qi, 'platform_admin_sessions', tx);
       await pg.revoke(qi, tx, 'ALL', 'platform_admin_sessions', 'hms_app');
       await pg.ifRoleExists(qi, tx, 'hms_platform', [

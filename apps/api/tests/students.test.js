@@ -183,6 +183,12 @@ describe('students', () => {
     }).expect(404);
   });
   test('delete is soft and frees nothing it should not', async () => {
+    // linked guardians block the delete; unlink them first (non-primary before the primary)
+    await T('delete', `/students/${st.id}`, A.owner.H).expect(409);
+    const links = data(await T('get', `/students/${st.id}/guardians`, A.owner.H));
+    for (const l of [...links].sort((x, y) => Number(x.is_primary) - Number(y.is_primary))) {
+      await T('delete', `/students/${st.id}/guardians/${l.link_id}`, A.owner.H).expect(200);
+    }
     await T('delete', `/students/${st.id}`, A.owner.H).expect(200);
     await T('get', `/students/${st.id}`, A.owner.H).expect(404);
     const [[row]] = await sql(A, 'SELECT deleted_at, admission_no FROM students WHERE id=:id', {
@@ -230,7 +236,7 @@ describe('guardians', () => {
     }).expect(422);
     await T('delete', `/students/${s.id}/guardians/${g1.link_id}`, A.owner.H).expect(200);
     await T('delete', `/guardians/${g1.id}`, A.owner.H).expect(200); // now unlinked everywhere
-    await T('delete', `/guardians/${g2.id}`, A.owner.H).expect(422); // still linked
+    await T('delete', `/guardians/${g2.id}`, A.owner.H).expect(409); // still linked
   });
   test('one guardian can be shared by siblings; cross-tenant guardian ids are refused', async () => {
     const sib = data(await T('post', '/students', A.owner.H, stu({ hostelId: hA.id })).expect(201));

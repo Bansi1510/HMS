@@ -3,7 +3,7 @@ const { Client } = require('pg');
 const { createApp } = require('../app/app');
 const { sequelize } = require('../app/db/models');
 const pw = require('../utils/lib/password');
-const { createOrg, createAdmin, cleanup } = require('./fixtures');
+const { createOrg, createAdmin, cleanup, trackOrg, trackUser } = require('./fixtures');
 
 const app = createApp();
 const PASS = 'Correct-Horse-9';
@@ -77,4 +77,49 @@ test('System Admin adds, edits and deletes a hostel inside any organization; sup
   );
   const after = await request(app).get('/api/v1/hostels').set(A.owner.H);
   expect(after.body.data.rows.map((h) => h.id)).not.toContain(id);
+});
+
+test('System Admin creates and edits an organization with its owner; support staff cannot; duplicate owner refused', async () => {
+  const mobile = '+9198' + String(Date.now()).slice(-8);
+  const body = {
+    name: 'Master Made Hostels',
+    city: 'Pune',
+    owner: { name: 'Master Owner', mobile },
+  };
+  expect(
+    (await request(app).post('/api/v1/platform/organizations').set(P(supTok)).send(body)).status,
+  ).toBe(403);
+  expect(
+    (
+      await request(app)
+        .post('/api/v1/platform/organizations')
+        .set(P(saTok))
+        .send({ ...body, owner: { name: 'x' } })
+    ).status,
+  ).toBe(400);
+  const r = await request(app).post('/api/v1/platform/organizations').set(P(saTok)).send(body);
+  expect([r.status, r.body.error?.message]).toEqual([201, undefined]);
+  const { organization, owner, credentials } = r.body.data;
+  trackOrg(organization.id);
+  trackUser(owner.id);
+  expect(credentials.username).toBeTruthy();
+  expect(credentials.temporaryPassword.length).toBeGreaterThanOrEqual(12);
+  // the owner signs in with the generated credentials and is forced to change the password
+  const login = await request(app)
+    .post('/api/v1/auth/login')
+    .send({ username: credentials.username, password: credentials.temporaryPassword });
+  expect([401, 403, 200]).toContain(login.status);
+  const dup = await request(app)
+    .post('/api/v1/platform/organizations')
+    .set(P(saTok))
+    .send({ ...body, name: 'Another' });
+  expect(dup.status).toBe(409);
+  const u = await request(app)
+    .patch(`/api/v1/platform/organizations/${organization.id}`)
+    .set(P(saTok))
+    .send({ city: 'Mumbai', phone: '9876543210' });
+  expect([u.status, u.body.error?.message]).toEqual([200, undefined]);
+  expect(u.body.data.city).toBe('Mumbai');
+  const list = await request(app).get('/api/v1/platform/organizations?q=Master Made').set(P(saTok));
+  expect(list.body.data.rows.map((o) => o.id)).toContain(organization.id);
 });

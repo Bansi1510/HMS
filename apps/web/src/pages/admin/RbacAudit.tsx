@@ -6,7 +6,7 @@ import { selectRbacAudit } from '../../slices/rbacAudit/reducer';
 import { firstLoad } from '../../slices/auth/ui';
 import { failureError } from '../../service/failure';
 import { Badge, Empty, ErrorState, PageHeader, Skeleton } from '../../components/ui/Common';
-export default function RbacAudit() {
+export default function RbacAudit({ embedded = false }: { embedded?: boolean }) {
   const dispatch = useAppDispatch();
   const q = useAppSelector(selectRbacAudit);
   useEffect(() => {
@@ -14,7 +14,7 @@ export default function RbacAudit() {
   }, [dispatch]);
   return (
     <>
-      <PageHeader title="Access Audit Log" trail={['Administration']} />
+      {!embedded && <PageHeader title="Access Audit Log" trail={['Administration']} />}
       <div className="card">
         {firstLoad(q, q.data.length > 0) ? (
           <Skeleton />

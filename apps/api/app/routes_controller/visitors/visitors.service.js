@@ -2,6 +2,7 @@ const { Visitor } = require('../../db/models');
 const { notFound, unprocessable } = require('../../../utils/lib/errors');
 const { page, like, audit, scopeOf, needHostel } = require('../../helpers/tenantSql');
 const { clean, inScope, Op, destroyRow } = require('../../helpers/query');
+const { assertNoDependents } = require('../../helpers/dependents');
 const {
   t,
   lockRow,
@@ -191,6 +192,7 @@ module.exports = {
     needHostel(perms, 'visitor.delete', v.hostelId);
     if (!['pending', 'rejected'].includes(v.status))
       throw unprocessable('Only a pending or rejected entry can be deleted');
+    await assertNoDependents(ctx, 'visitor', id);
     await destroyRow(ctx, Visitor, id, 'Visitor entry not found');
     await audit(ctx, 'delete', 'visitor', id, { visitorName: v.visitorName }, null);
     return { id };

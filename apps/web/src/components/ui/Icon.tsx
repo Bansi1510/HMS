@@ -1,6 +1,16 @@
+import { Icon as Iconify } from '@iconify/react';
 // Small inline icon set (stroke icons). Catalogue icon names map here; unknown names fall back to a circle,
 // like College ERP's sub-menu bullets.
 const P: Record<string, string> = {
+  ban: 'M12 21a9 9 0 100-18 9 9 0 000 18zM5.6 5.6l12.8 12.8',
+  undo: 'M9 14L4 9l5-5M4 9h10a6 6 0 010 12h-3',
+  play: 'M7 4l13 8-13 8z',
+  pause: 'M8 5v14M16 5v14',
+  receipt: 'M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6',
+  login: 'M15 21h4V3h-4M8 17l-5-5 5-5M3 12h12',
+  star: 'M12 3l2.8 5.7 6.2.9-4.5 4.4 1.1 6.2L12 17.3 6.4 20.2l1.1-6.2L3 9.6l6.2-.9z',
+  print: 'M6 9V3h12v6M6 18H4v-7h16v7h-2M7 14h10v7H7z',
+  unlink: 'M9 15l6-6M7 12l-2 2a3.5 3.5 0 005 5l2-2M17 12l2-2a3.5 3.5 0 00-5-5l-2 2',
   shield: 'M12 3l8 3v6c0 4.5-3.2 8-8 9-4.8-1-8-4.5-8-9V6z',
   'credit-card': 'M3 6h18v12H3zM3 10h18M7 15h3',
   building: 'M5 21V4h9v17M14 9h5v12M8 8h3M8 12h3M8 16h3M3 21h18',
@@ -51,6 +61,69 @@ const P: Record<string, string> = {
   alert: 'M12 3l10 18H2zM12 10v5M12 18h.01',
   branch: 'M6 3v12M6 15a3 3 0 100 6 3 3 0 000-6zM18 9a3 3 0 100-6 3 3 0 000 6zM18 9c0 5-6 4-12 6',
 };
+/** Built-in names used by the catalogue / code, mapped to their Iconify equivalents (Lucide set). */
+const LEGACY: Record<string, string> = {
+  ban: 'ban',
+  undo: 'undo-2',
+  play: 'play',
+  pause: 'pause',
+  receipt: 'receipt',
+  login: 'log-in',
+  star: 'star',
+  print: 'printer',
+  unlink: 'unlink',
+  shield: 'shield',
+  'credit-card': 'credit-card',
+  building: 'building-2',
+  users: 'users',
+  bed: 'bed-double',
+  wallet: 'wallet',
+  'calendar-check': 'calendar-check',
+  utensils: 'utensils',
+  door: 'door-open',
+  'id-card': 'id-card',
+  wrench: 'wrench',
+  boxes: 'boxes',
+  bell: 'bell',
+  chart: 'chart-column',
+  settings: 'settings',
+  home: 'house',
+  menu: 'menu',
+  search: 'search',
+  sun: 'sun',
+  moon: 'moon',
+  logout: 'log-out',
+  'chevron-down': 'chevron-down',
+  'chevron-right': 'chevron-right',
+  'chevron-left': 'chevron-left',
+  plus: 'plus',
+  edit: 'pencil',
+  trash: 'trash-2',
+  x: 'x',
+  check: 'check',
+  key: 'key-round',
+  copy: 'copy',
+  up: 'arrow-up',
+  down: 'arrow-down',
+  eye: 'eye',
+  'eye-off': 'eye-off',
+  palette: 'palette',
+  dashboard: 'layout-dashboard',
+  list: 'list',
+  lock: 'lock',
+  shuffle: 'shuffle',
+  circle: 'circle',
+  info: 'info',
+  alert: 'triangle-alert',
+  branch: 'git-branch',
+};
+/** Any stored icon name -> an Iconify id (`prefix:name`). Unknown / empty names fall back to a circle. */
+export const iconifyId = (name?: string | null) =>
+  name && name.includes(':') ? name : `lucide:${LEGACY[name || ''] || 'circle'}`;
+
+/** True when the stored name is a real icon (an Iconify id or a known built-in name), false for empty / unknown ones. */
+export const hasIcon = (name?: string | null) => !!name && (name.includes(':') || name in LEGACY);
+
 export function Icon({
   name,
   size = 18,
@@ -60,22 +133,35 @@ export function Icon({
   size?: number;
   className?: string;
 }) {
+  const id = iconifyId(name);
+  // every icon loops one of four gentle animations, offset per icon so a menu never moves in lock-step
+  let h = 0;
+  for (const ch of id) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
   const d = (name && P[name]) || P.circle;
   return (
-    <svg
+    <Iconify
+      icon={id}
       width={size}
       height={size}
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.8"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      className={className}
+      className={`hms-icon hms-ic-${h % 4} ${className}`}
+      style={{ animationDelay: `-${(h % 30) / 10}s` }}
       aria-hidden="true"
-    >
-      <path d={d} />
-    </svg>
+      fallback={
+        <svg
+          width={size}
+          height={size}
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.8"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          className={className}
+          aria-hidden="true"
+        >
+          <path d={d} />
+        </svg>
+      }
+    />
   );
 }
-export const iconNames = Object.keys(P);

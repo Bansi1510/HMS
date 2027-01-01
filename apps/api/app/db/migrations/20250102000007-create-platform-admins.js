@@ -32,10 +32,17 @@ module.exports = {
           ],
         },
       );
-      await h.index(qi, tx, 'platform_admins', 'platform_admins_username_uq', [h.lower('username')], {
-        unique: true,
-        where: { username: { [h.Op.ne]: null } },
-      });
+      await h.index(
+        qi,
+        tx,
+        'platform_admins',
+        'platform_admins_username_uq',
+        [h.lower('username')],
+        {
+          unique: true,
+          where: { username: { [h.Op.ne]: null } },
+        },
+      );
       await h.addUpdatedAtTrigger(qi, 'platform_admins', tx);
       // hms_app (tenant runtime) must NEVER touch platform tables.
       await pg.revoke(qi, tx, 'ALL', 'platform_admins', 'hms_app');

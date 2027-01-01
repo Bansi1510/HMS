@@ -9,6 +9,9 @@ const { buildHostel } = require('./hostel.dashboard');
 const requirePermission = require('../../middlewares/requirePermission');
 const validate = require('../../middlewares/validate');
 const { z } = require('zod');
+const { RANGES } = require('../../helpers/months');
+
+const rangeQuery = z.object({ range: z.enum(RANGES).default('month') });
 
 // Needs dashboard.view; each widget is then filtered by the rights (and hostels) the member holds.
 const router = express.Router();
@@ -17,11 +20,12 @@ router.get(
   authenticate,
   tenantContext,
   requirePermission('dashboard.view', { anyScope: true }),
+  validate(rangeQuery, 'query'),
   asyncHandler(async (req, res) =>
     res.json({
       success: true,
       data: await withTenant(req.tenant, async (ctx) =>
-        svc.build(ctx, await getPermissions(req.tenant, ctx)),
+        svc.build(ctx, await getPermissions(req.tenant, ctx), req.query.range),
       ),
     }),
   ),
@@ -33,11 +37,12 @@ router.get(
   tenantContext,
   requirePermission('dashboard.view', { anyScope: true }),
   validate(z.object({ id: z.string().uuid() }), 'params'),
+  validate(rangeQuery, 'query'),
   asyncHandler(async (req, res) =>
     res.json({
       success: true,
       data: await withTenant(req.tenant, async (ctx) =>
-        buildHostel(ctx, await getPermissions(req.tenant, ctx), req.params.id),
+        buildHostel(ctx, await getPermissions(req.tenant, ctx), req.params.id, req.query.range),
       ),
     }),
   ),

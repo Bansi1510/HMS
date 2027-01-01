@@ -1,4 +1,8 @@
-import { ReactNode } from 'react';
+import { ReactNode, useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { Icon } from './Icon';
+import ReactApexChart from 'react-apexcharts';
+import type { ApexOptions } from 'apexcharts';
 
 export const COLORS = {
   success: '#10b981',
@@ -9,6 +13,55 @@ export const COLORS = {
   primary: '#405189',
 };
 
+/** Follows the app's light/dark switch so chart text and grid lines stay readable. */
+function useDark() {
+  const read = () => document.documentElement.getAttribute('data-layout-mode') === 'dark';
+  const [dark, setDark] = useState(read);
+  useEffect(() => {
+    const o = new MutationObserver(() => setDark(read()));
+    o.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ['data-layout-mode'],
+    });
+    return () => o.disconnect();
+  }, []);
+  return dark;
+}
+
+function base(dark: boolean): ApexOptions {
+  const text = dark ? '#9aa4b1' : '#6b7280';
+  return {
+    chart: {
+      fontFamily: 'inherit',
+      toolbar: { show: false },
+      background: 'transparent',
+      animations: { enabled: true, speed: 600, dynamicAnimation: { speed: 400 } },
+    },
+    theme: { mode: dark ? 'dark' : 'light' },
+    grid: {
+      borderColor: dark ? '#323840' : '#eef0f4',
+      strokeDashArray: 4,
+      padding: { left: 4, right: 8 },
+    },
+    dataLabels: { enabled: false },
+    legend: {
+      position: 'bottom',
+      fontSize: '12px',
+      labels: { colors: text },
+      markers: { size: 5, shape: 'circle' },
+      itemMargin: { horizontal: 10 },
+    },
+    xaxis: {
+      labels: { style: { colors: text, fontSize: '11px' } },
+      axisBorder: { show: false },
+      axisTicks: { show: false },
+    },
+    tooltip: { theme: dark ? 'dark' : 'light' },
+  };
+}
+const short = (n: number) =>
+  new Intl.NumberFormat('en-IN', { notation: 'compact', maximumFractionDigits: 1 }).format(n);
+
 export function Donut({
   parts,
   center,
@@ -18,52 +71,64 @@ export function Donut({
   center: string;
   sub: string;
 }) {
+  const dark = useDark();
   const total = parts.reduce((a, p) => a + p.value, 0);
-  const R = 52;
-  const L = 2 * Math.PI * R;
-  let off = 0;
+  const opts: ApexOptions = {
+    ...base(dark),
+    labels: total > 0 ? parts.map((p) => p.label) : ['none'],
+    colors: total > 0 ? parts.map((p) => p.color) : [dark ? '#323840' : '#eef0f4'],
+    stroke: { width: 3, colors: [dark ? '#212529' : '#ffffff'] },
+    legend: { show: false },
+    tooltip: { enabled: total > 0, theme: dark ? 'dark' : 'light' },
+    plotOptions: {
+      pie: {
+        expandOnClick: false,
+        donut: {
+          size: '74%',
+          labels: {
+            show: true,
+            name: {
+              show: true,
+              fontSize: '12px',
+              color: dark ? '#9aa4b1' : '#6b7280',
+              offsetY: 18,
+            },
+            value: {
+              show: true,
+              fontSize: '24px',
+              fontWeight: 600,
+              color: dark ? '#e5e7eb' : '#1f2937',
+              offsetY: -16,
+              formatter: () => center,
+            },
+            total: { show: true, showAlways: true, label: sub, formatter: () => center },
+          },
+        },
+      },
+    },
+  };
   return (
-    <div className="flex flex-wrap items-center gap-6">
-      <svg
-        viewBox="0 0 140 140"
-        className="h-40 w-40 shrink-0"
-        role="img"
-        aria-label={`${center} ${sub}`}
-      >
-        <circle cx="70" cy="70" r={R} fill="none" stroke="#eef0f4" strokeWidth="16" />
-        {total > 0 &&
-          parts.map((p) => {
-            const len = (p.value / total) * L;
-            const el = (
-              <circle
-                key={p.label}
-                cx="70"
-                cy="70"
-                r={R}
-                fill="none"
-                stroke={p.color}
-                strokeWidth="16"
-                strokeDasharray={`${len} ${L - len}`}
-                strokeDashoffset={-off}
-                transform="rotate(-90 70 70)"
-              />
-            );
-            off += len;
-            return el;
-          })}
-        <text x="70" y="68" textAnchor="middle" className="fill-heading text-[22px] font-semibold">
-          {center}
-        </text>
-        <text x="70" y="86" textAnchor="middle" className="fill-muted text-[9px]">
-          {sub}
-        </text>
-      </svg>
-      <ul className="space-y-1.5">
+    <div className="flex flex-wrap items-center gap-4">
+      <div className="mx-auto w-44 shrink-0">
+        <ReactApexChart
+          type="donut"
+          height={176}
+          width={176}
+          options={opts}
+          series={total > 0 ? parts.map((p) => p.value) : [1]}
+        />
+      </div>
+      <ul className="min-w-[130px] flex-1 space-y-1.5">
         {parts.map((p) => (
           <li key={p.label} className="flex items-center gap-2">
             <span className="h-2.5 w-2.5 rounded-full" style={{ background: p.color }} />
             <span className="capitalize">{p.label}</span>
             <b className="ml-auto pl-4">{p.value}</b>
+            {total > 0 && (
+              <span className="w-10 text-right text-xs text-muted">
+                {Math.round((p.value / total) * 100)}%
+              </span>
+            )}
           </li>
         ))}
       </ul>
@@ -71,7 +136,7 @@ export function Donut({
   );
 }
 
-/** Grouped bars: one or two series per label. */
+/** Grouped columns: one or two series per label. */
 export function Bars({
   data,
   series,
@@ -79,84 +144,43 @@ export function Bars({
   data: { label: string; a: number; b?: number }[];
   series: [string, string?];
 }) {
-  const max = Math.max(1, ...data.flatMap((d) => [d.a, d.b ?? 0]));
-  const H = 120;
-  const W = 300;
-  const g = W / data.length;
-  const two = series.length === 2;
-  return (
-    <div>
-      <svg
-        viewBox={`0 0 ${W} ${H + 22}`}
-        className="mx-auto max-h-56 w-full"
-        role="img"
-        aria-label={series.join(' and ')}
-      >
-        <defs>
-          <linearGradient id="bar-a" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#34d399" />
-            <stop offset="100%" stopColor="#059669" />
-          </linearGradient>
-          <linearGradient id="bar-b" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#fbbf24" />
-            <stop offset="100%" stopColor="#f97316" />
-          </linearGradient>
-        </defs>
-        {[0, 0.5, 1].map((t) => (
-          <line key={t} x1="0" x2={W} y1={H - t * H} y2={H - t * H} stroke="#eef0f4" />
-        ))}
-        {data.map((d, i) => (
-          <g key={d.label}>
-            <rect
-              x={i * g + g * (two ? 0.14 : 0.25)}
-              width={g * (two ? 0.3 : 0.5)}
-              y={H - (d.a / max) * H}
-              height={(d.a / max) * H}
-              rx="3"
-              fill="url(#bar-a)"
-            >
-              <title>{`${d.label}: ${d.a} ${series[0]}`}</title>
-            </rect>
-            {two && (
-              <rect
-                x={i * g + g * 0.48}
-                width={g * 0.3}
-                y={H - ((d.b ?? 0) / max) * H}
-                height={((d.b ?? 0) / max) * H}
-                rx="3"
-                fill="url(#bar-b)"
-              >
-                <title>{`${d.label}: ${d.b} ${series[1]}`}</title>
-              </rect>
-            )}
-            <text
-              x={i * g + g / 2}
-              y={H + 14}
-              textAnchor="middle"
-              className="fill-muted text-[8px]"
-            >
-              {d.label.split(' ')[0]}
-            </text>
-          </g>
-        ))}
-      </svg>
-      <div className="mt-2 flex gap-4 text-xs text-muted">
-        <span className="flex items-center gap-1">
-          <i className="h-2 w-2 rounded-sm" style={{ background: '#10b981' }} />
-          {series[0]}
-        </span>
-        {two && (
-          <span className="flex items-center gap-1">
-            <i className="h-2 w-2 rounded-sm" style={{ background: '#f97316' }} />
-            {series[1]}
-          </span>
-        )}
-      </div>
-    </div>
-  );
+  const dark = useDark();
+  const two = series.length === 2 && !!series[1];
+  const big = data.some((d) => d.a > 9999 || (d.b ?? 0) > 9999);
+  const fmt = (v: number) => (big ? '₹' + short(v) : String(Math.round(v)));
+  const b = base(dark);
+  const opts: ApexOptions = {
+    ...b,
+    colors: ['#10b981', '#f59e0b'],
+    plotOptions: {
+      bar: { columnWidth: two ? '55%' : '38%', borderRadius: 5, borderRadiusApplication: 'end' },
+    },
+    stroke: { show: true, width: 2, colors: ['transparent'] },
+    fill: {
+      type: 'gradient',
+      gradient: {
+        shade: 'light',
+        type: 'vertical',
+        opacityFrom: 1,
+        opacityTo: 0.75,
+        stops: [0, 100],
+      },
+    },
+    xaxis: { ...b.xaxis, categories: data.map((d) => d.label.split(' ')[0]) },
+    yaxis: {
+      labels: {
+        style: { colors: dark ? '#9aa4b1' : '#6b7280', fontSize: '11px' },
+        formatter: fmt,
+      },
+    },
+    tooltip: { theme: dark ? 'dark' : 'light', y: { formatter: (v: number) => fmt(v) } },
+  };
+  const s = [{ name: series[0], data: data.map((d) => d.a) }];
+  if (two) s.push({ name: series[1] as string, data: data.map((d) => d.b ?? 0) });
+  return <ReactApexChart type="bar" height={240} options={opts} series={s} />;
 }
 
-/** Area/line trend with end-point label. */
+/** Smooth gradient area trend. */
 export function Trend({
   data,
   color = COLORS.primary,
@@ -166,34 +190,343 @@ export function Trend({
   color?: string;
   format?: (n: number) => string;
 }) {
-  const W = 300;
-  const H = 110;
-  const max = Math.max(1, ...data.map((d) => d.v));
-  const step = data.length > 1 ? W / (data.length - 1) : W;
-  const pts = data.map((d, i) => [i * step, H - (d.v / max) * (H - 8) - 2] as const);
-  const line = pts.map(([x, y], i) => `${i ? 'L' : 'M'}${x.toFixed(1)},${y.toFixed(1)}`).join(' ');
+  const dark = useDark();
+  const b = base(dark);
+  const opts: ApexOptions = {
+    ...b,
+    colors: [color],
+    stroke: { curve: 'monotoneCubic', width: 3 },
+    fill: {
+      type: 'gradient',
+      gradient: { shadeIntensity: 1, opacityFrom: 0.4, opacityTo: 0.02, stops: [0, 95] },
+    },
+    markers: { size: 4, strokeWidth: 2, hover: { size: 6 } },
+    xaxis: { ...b.xaxis, categories: data.map((d) => d.label.split(' ')[0]) },
+    yaxis: {
+      labels: {
+        style: { colors: dark ? '#9aa4b1' : '#6b7280', fontSize: '11px' },
+        formatter: (v: number) => short(v),
+      },
+    },
+    legend: { show: false },
+    tooltip: { theme: dark ? 'dark' : 'light', y: { formatter: (v: number) => format(v) } },
+  };
   return (
-    <svg viewBox={`0 0 ${W} ${H + 20}`} className="w-full" role="img" aria-label="Trend">
-      <path d={`${line} L${W},${H} L0,${H} Z`} fill={color} opacity="0.12" />
-      <path d={line} fill="none" stroke={color} strokeWidth="2" strokeLinejoin="round" />
-      {pts.map(([x, y], i) => (
-        <circle key={i} cx={x} cy={y} r="3" fill={color}>
-          <title>{`${data[i].label}: ${format(data[i].v)}`}</title>
-        </circle>
-      ))}
-      {data.map((d, i) => (
-        <text
-          key={d.label}
-          x={i * step}
-          y={H + 14}
-          textAnchor={i === 0 ? 'start' : i === data.length - 1 ? 'end' : 'middle'}
-          className="fill-muted text-[8px]"
-        >
-          {d.label.split(' ')[0]}
-        </text>
-      ))}
-    </svg>
+    <ReactApexChart
+      type="area"
+      height={220}
+      options={opts}
+      series={[{ name: 'Value', data: data.map((d) => d.v) }]}
+    />
   );
+}
+
+/** Horizontal bars, one colour per row, value labels at the bar end. */
+export function HBars({
+  rows,
+  format = (n: number) => String(n),
+  height,
+}: {
+  rows: { label: string; value: number; color: string }[];
+  format?: (n: number) => string;
+  height?: number;
+}) {
+  const dark = useDark();
+  const b = base(dark);
+  const opts: ApexOptions = {
+    ...b,
+    colors: rows.map((r) => r.color),
+    plotOptions: {
+      bar: { horizontal: true, distributed: true, barHeight: '62%', borderRadius: 6 },
+    },
+    dataLabels: {
+      enabled: true,
+      formatter: (v: number) => format(v),
+      style: { fontSize: '11px', fontWeight: 600 },
+      offsetX: 2,
+    },
+    legend: { show: false },
+    grid: { ...b.grid, xaxis: { lines: { show: true } }, yaxis: { lines: { show: false } } },
+    xaxis: { ...b.xaxis, categories: rows.map((r) => r.label), labels: { show: false } },
+    yaxis: {
+      labels: { style: { colors: dark ? '#cbd2db' : '#374151', fontSize: '12px' }, maxWidth: 120 },
+    },
+    tooltip: { theme: dark ? 'dark' : 'light', y: { formatter: (v: number) => format(v) } },
+  };
+  return (
+    <ReactApexChart
+      type="bar"
+      height={height ?? Math.max(120, rows.length * 46 + 20)}
+      options={opts}
+      series={[{ name: 'Value', data: rows.map((r) => r.value) }]}
+    />
+  );
+}
+
+/** Concentric rings, each a percentage. */
+export function Radial({
+  items,
+  center,
+  sub,
+  height = 230,
+}: {
+  items: { label: string; pct: number; color: string }[];
+  center?: string;
+  sub?: string;
+  height?: number;
+}) {
+  const dark = useDark();
+  const opts: ApexOptions = {
+    ...base(dark),
+    labels: items.map((i) => i.label),
+    colors: items.map((i) => i.color),
+    stroke: { lineCap: 'round' },
+    plotOptions: {
+      radialBar: {
+        hollow: { size: '38%' },
+        track: { background: dark ? '#323840' : '#eef0f4', margin: 6 },
+        dataLabels: {
+          name: { fontSize: '12px', color: dark ? '#9aa4b1' : '#6b7280' },
+          value: {
+            fontSize: '20px',
+            fontWeight: 600,
+            color: dark ? '#e5e7eb' : '#1f2937',
+            formatter: (v: number) => `${Math.round(v)}%`,
+          },
+          total: {
+            show: !!center,
+            label: sub || 'Total',
+            formatter: () => center || '',
+          },
+        },
+      },
+    },
+    legend: { show: true, position: 'bottom', labels: { colors: dark ? '#9aa4b1' : '#6b7280' } },
+  };
+  return (
+    <ReactApexChart
+      type="radialBar"
+      height={height}
+      options={opts}
+      series={items.map((i) => Math.max(0, Math.min(100, Math.round(i.pct))))}
+    />
+  );
+}
+
+/** Half-circle gauge. */
+export function Gauge({
+  pct,
+  label,
+  color = COLORS.success,
+  height = 190,
+}: {
+  pct: number;
+  label: string;
+  color?: string;
+  height?: number;
+}) {
+  const dark = useDark();
+  const opts: ApexOptions = {
+    ...base(dark),
+    colors: [color],
+    labels: [label],
+    fill: {
+      type: 'gradient',
+      gradient: { shade: 'dark', type: 'horizontal', gradientToColors: [color], stops: [0, 100] },
+    },
+    stroke: { lineCap: 'round' },
+    plotOptions: {
+      radialBar: {
+        startAngle: -110,
+        endAngle: 110,
+        hollow: { size: '62%' },
+        track: { background: dark ? '#323840' : '#eef0f4', strokeWidth: '100%' },
+        dataLabels: {
+          name: { offsetY: 28, fontSize: '12px', color: dark ? '#9aa4b1' : '#6b7280' },
+          value: {
+            offsetY: -14,
+            fontSize: '28px',
+            fontWeight: 700,
+            color: dark ? '#e5e7eb' : '#1f2937',
+            formatter: (v: number) => `${Math.round(v)}%`,
+          },
+        },
+      },
+    },
+  };
+  return (
+    <ReactApexChart
+      type="radialBar"
+      height={height}
+      options={opts}
+      series={[Math.max(0, Math.min(100, Math.round(pct)))]}
+    />
+  );
+}
+
+/** Several smooth lines or areas on one axis. */
+export function Lines({
+  categories,
+  series,
+  area = true,
+  format = (n: number) => String(Math.round(n)),
+  height = 240,
+}: {
+  categories: string[];
+  series: { name: string; data: number[]; color: string }[];
+  area?: boolean;
+  format?: (n: number) => string;
+  height?: number;
+}) {
+  const dark = useDark();
+  const b = base(dark);
+  const opts: ApexOptions = {
+    ...b,
+    colors: series.map((s) => s.color),
+    stroke: { curve: 'monotoneCubic', width: 3 },
+    fill: area
+      ? { type: 'gradient', gradient: { opacityFrom: 0.38, opacityTo: 0.02, stops: [0, 95] } }
+      : { type: 'solid', opacity: 1 },
+    markers: { size: 4, strokeWidth: 2, hover: { size: 6 } },
+    xaxis: { ...b.xaxis, categories },
+    yaxis: {
+      labels: {
+        style: { colors: dark ? '#9aa4b1' : '#6b7280', fontSize: '11px' },
+        formatter: (v: number) => format(v),
+      },
+    },
+    tooltip: { theme: dark ? 'dark' : 'light', y: { formatter: (v: number) => format(v) } },
+  };
+  return (
+    <ReactApexChart
+      type={area ? 'area' : 'line'}
+      height={height}
+      options={opts}
+      series={series.map((s) => ({ name: s.name, data: s.data }))}
+    />
+  );
+}
+
+/** Columns plus a line on the same axis (e.g. billed columns, collected line). */
+export function Combo({
+  categories,
+  columns,
+  line,
+  format = (n: number) => String(Math.round(n)),
+  height = 250,
+}: {
+  categories: string[];
+  columns: { name: string; data: number[]; color: string };
+  line: { name: string; data: number[]; color: string };
+  format?: (n: number) => string;
+  height?: number;
+}) {
+  const dark = useDark();
+  const b = base(dark);
+  const opts: ApexOptions = {
+    ...b,
+    chart: { ...b.chart, type: 'line' },
+    colors: [columns.color, line.color],
+    stroke: { width: [0, 4], curve: 'monotoneCubic' },
+    plotOptions: { bar: { columnWidth: '46%', borderRadius: 6, borderRadiusApplication: 'end' } },
+    fill: {
+      type: ['gradient', 'solid'],
+      gradient: { shade: 'light', type: 'vertical', opacityFrom: 1, opacityTo: 0.6 },
+    },
+    markers: { size: [0, 5], strokeWidth: 2, hover: { size: 7 } },
+    xaxis: { ...b.xaxis, categories },
+    yaxis: {
+      labels: {
+        style: { colors: dark ? '#9aa4b1' : '#6b7280', fontSize: '11px' },
+        formatter: (v: number) => format(v),
+      },
+    },
+    tooltip: { theme: dark ? 'dark' : 'light', y: { formatter: (v: number) => format(v) } },
+  };
+  return (
+    <ReactApexChart
+      type="line"
+      height={height}
+      options={opts}
+      series={[
+        { name: columns.name, type: 'column', data: columns.data },
+        { name: line.name, type: 'line', data: line.data },
+      ]}
+    />
+  );
+}
+
+/** Polar area: slice radius shows the value. */
+export function Polar({
+  parts,
+  format = (n: number) => String(n),
+  height = 260,
+}: {
+  parts: { label: string; value: number; color: string }[];
+  format?: (n: number) => string;
+  height?: number;
+}) {
+  const dark = useDark();
+  const opts: ApexOptions = {
+    ...base(dark),
+    labels: parts.map((p) => p.label),
+    colors: parts.map((p) => p.color),
+    stroke: { width: 1, colors: [dark ? '#212529' : '#ffffff'] },
+    fill: { opacity: 0.9 },
+    yaxis: { show: false },
+    plotOptions: {
+      polarArea: {
+        rings: { strokeColor: dark ? '#323840' : '#eef0f4' },
+        spokes: { connectorColors: dark ? '#323840' : '#eef0f4' },
+      },
+    },
+    tooltip: { theme: dark ? 'dark' : 'light', y: { formatter: (v: number) => format(v) } },
+  };
+  return (
+    <ReactApexChart
+      type="polarArea"
+      height={height}
+      options={opts}
+      series={parts.map((p) => p.value)}
+    />
+  );
+}
+
+/** Coloured number tile used for "needs attention" style counters. */
+export function Tile({
+  label,
+  value,
+  icon,
+  color,
+  to,
+}: {
+  label: string;
+  value: ReactNode;
+  icon: string;
+  color: string;
+  to?: string;
+}) {
+  const inner = (
+    <div
+      className="flex items-center gap-3 rounded-lg border p-3 transition hover:-translate-y-0.5 hover:shadow-card"
+      style={{
+        borderColor: `${color}40`,
+        background: `linear-gradient(135deg, ${color}1f, ${color}08)`,
+      }}
+    >
+      <span
+        className="grid h-10 w-10 shrink-0 place-items-center rounded-full text-white shadow"
+        style={{ background: `linear-gradient(135deg, ${color}, ${color}bb)` }}
+      >
+        <Icon name={icon} size={18} />
+      </span>
+      <div className="min-w-0">
+        <p className="text-xl font-semibold leading-tight text-heading">{value}</p>
+        <p className="text-xs leading-tight text-muted">{label}</p>
+      </div>
+    </div>
+  );
+  return to ? <Link to={to}>{inner}</Link> : inner;
 }
 
 export const Meter = ({ pct, color }: { pct: number; color: string }) => (
@@ -249,24 +582,50 @@ export const Card = ({
   right,
   className = '',
   accent,
+  icon,
 }: {
   accent?: string;
+  icon?: string;
   title: string;
   children: ReactNode;
   right?: ReactNode;
   className?: string;
 }) => (
   <section
-    className={`card overflow-hidden ${className}`}
+    className={`card flex flex-col overflow-hidden ${className}`}
     style={accent ? { borderTop: `3px solid ${accent}` } : undefined}
   >
-    <header className="flex items-center justify-between border-b border-line px-5 py-3">
-      <h5 className="flex items-center gap-2 text-sm font-semibold">
-        {accent && <i className="h-2.5 w-2.5 rounded-full" style={{ background: accent }} />}
+    <header
+      className="flex items-center justify-between gap-2 border-b border-line px-5 py-3"
+      style={
+        accent ? { background: `linear-gradient(90deg, ${accent}24, ${accent}05 70%)` } : undefined
+      }
+    >
+      <h5 className="flex items-center gap-2.5 text-sm font-semibold">
+        {accent &&
+          (icon ? (
+            <span
+              className="grid h-8 w-8 place-items-center rounded-full text-white shadow"
+              style={{ background: `linear-gradient(135deg, ${accent}, ${accent}aa)` }}
+            >
+              <Icon name={icon} size={16} />
+            </span>
+          ) : (
+            <i className="h-2.5 w-2.5 rounded-full" style={{ background: accent }} />
+          ))}
         {title}
       </h5>
       {right}
     </header>
-    <div className="p-5">{children}</div>
+    <div
+      className="flex flex-1 flex-col p-5"
+      style={
+        accent
+          ? { background: `radial-gradient(circle at 100% 0%, ${accent}14, transparent 55%)` }
+          : undefined
+      }
+    >
+      {children}
+    </div>
   </section>
 );

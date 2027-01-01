@@ -1,6 +1,27 @@
 'use strict';
 const h = require('../migrationHelpers');
-const { T, Op, literal, id, uuid, str, chr, text, int, bool, json, date, num, ts, col, createdAt, updatedAt, orgId, createdBy, pg } = h;
+const {
+  T,
+  Op,
+  literal,
+  id,
+  uuid,
+  str,
+  chr,
+  text,
+  int,
+  bool,
+  json,
+  date,
+  num,
+  ts,
+  col,
+  createdAt,
+  updatedAt,
+  orgId,
+  createdBy,
+  pg,
+} = h;
 const gte0 = (f) => ({ fields: [f], where: { [f]: { [Op.gte]: 0 } } });
 const money = (o) => num(14, 2, o);
 const own = 'organization_id = app_org_id()';
@@ -39,7 +60,9 @@ module.exports = {
           updated_at: updatedAt,
         },
         {
-          fks: [{ fields: ['organization_id', 'subscription_id'], table: 'organization_subscriptions' }],
+          fks: [
+            { fields: ['organization_id', 'subscription_id'], table: 'organization_subscriptions' },
+          ],
           uniques: [['organization_id', 'id']],
           checks: [
             ['kind', ['new', 'renewal', 'upgrade', 'downgrade']],
@@ -50,13 +73,19 @@ module.exports = {
             gte0('subtotal'),
             gte0('tax_amount'),
             gte0('total'),
-            { fields: ['subtotal'], where: { subtotal: { [Op.eq]: literal('list_price - credit_amount') } } },
+            {
+              fields: ['subtotal'],
+              where: { subtotal: { [Op.eq]: literal('list_price - credit_amount') } },
+            },
             { fields: ['total'], where: { total: { [Op.eq]: literal('subtotal + tax_amount') } } },
             { fields: ['period_end'], where: { period_end: { [Op.gt]: literal('period_start') } } },
           ],
         },
       );
-      await h.index(qi, tx, 'subscription_invoices', 'sub_invoices_org_idx', ['organization_id', h.desc('issued_at')]);
+      await h.index(qi, tx, 'subscription_invoices', 'sub_invoices_org_idx', [
+        'organization_id',
+        h.desc('issued_at'),
+      ]);
       await h.fnCreate(qi, tx, {
         name: 'hms_invoice_guard',
         returns: 'trigger',
@@ -70,18 +99,37 @@ module.exports = {
         THEN RAISE EXCEPTION 'invoice amounts are immutable'; END IF;
         RETURN NEW; END`,
       });
-      await h.trigger(qi, tx, 'subscription_invoices', 'trg_invoice_guard', 'before', ['update'], 'hms_invoice_guard');
+      await h.trigger(
+        qi,
+        tx,
+        'subscription_invoices',
+        'trg_invoice_guard',
+        'before',
+        ['update'],
+        'hms_invoice_guard',
+      );
       await h.fnCreate(qi, tx, {
         name: 'hms_no_delete',
         returns: 'trigger',
         language: 'plpgsql',
         body: "BEGIN RAISE EXCEPTION 'DELETE on % is not allowed', TG_TABLE_NAME; END",
       });
-      await h.trigger(qi, tx, 'subscription_invoices', 'trg_invoice_nodelete', 'before', ['delete'], 'hms_no_delete');
+      await h.trigger(
+        qi,
+        tx,
+        'subscription_invoices',
+        'trg_invoice_nodelete',
+        'before',
+        ['delete'],
+        'hms_no_delete',
+      );
       await h.addUpdatedAtTrigger(qi, 'subscription_invoices', tx);
 
       await pg.enableRls(qi, tx, 'subscription_invoices');
-      await pg.createPolicy(qi, tx, 'subscription_invoices', 'inv_sel', { command: 'SELECT', using: own });
+      await pg.createPolicy(qi, tx, 'subscription_invoices', 'inv_sel', {
+        command: 'SELECT',
+        using: own,
+      });
       await pg.createPolicy(qi, tx, 'subscription_invoices', 'inv_ins', {
         command: 'INSERT',
         check: `${own} AND status = 'issued'`,
@@ -89,7 +137,9 @@ module.exports = {
 
       await pg.revoke(qi, tx, 'ALL', 'subscription_invoices', 'hms_app');
       await pg.grant(qi, tx, 'SELECT, INSERT', 'subscription_invoices', 'hms_app');
-      await pg.ifRoleExists(qi, tx, 'hms_platform', [G('INSERT, UPDATE', 'subscription_invoices', 'hms_platform')]);
+      await pg.ifRoleExists(qi, tx, 'hms_platform', [
+        G('INSERT, UPDATE', 'subscription_invoices', 'hms_platform'),
+      ]);
     });
   },
   async down(qi) {

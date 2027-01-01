@@ -14,4 +14,11 @@ function lastMonths(n = 6, now = new Date()) {
     };
   });
 }
-module.exports = { MON, monthStart, lastMonths };
+/** Dashboard date range: 'month' (this calendar month), '30d' (last 30 days) or 'year' (this calendar year). */
+const RANGES = ['month', '30d', 'year'];
+function rangeStart(range = 'month', now = new Date()) {
+  if (range === '30d') return new Date(now.getTime() - 30 * 86400000);
+  if (range === 'year') return new Date(Date.UTC(now.getUTCFullYear(), 0, 1));
+  return monthStart(now);
+}
+module.exports = { MON, RANGES, monthStart, rangeStart, lastMonths };

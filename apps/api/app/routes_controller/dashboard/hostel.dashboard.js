@@ -20,6 +20,8 @@ const { needHostel } = require('../../helpers/tenantSql');
 const { notFound } = require('../../../utils/lib/errors');
 const { countBy } = require('../../helpers/query');
 const { lastMonths, monthStart } = require('../../helpers/months');
+const { insights } = require('./hostel.insights');
+const { opsInsights } = require('./ops.insights');
 
 const n = (v) => Number(v) || 0;
 const ymd = (d) => d.toISOString().slice(0, 10);
@@ -34,8 +36,8 @@ const sum = async (Model, where, column, t) => {
   return new Decimal(r.v);
 };
 
-async function buildHostel(ctx, perms, hostelId) {
-  needHostel(perms, 'hostel.view', hostelId);
+async function buildHostel(ctx, perms, hostelId, range = 'month') {
+  needHostel(perms, 'dashboard.view', hostelId);
   const t = { transaction: ctx.transaction };
   const org = { organizationId: ctx.organizationId };
   const h = await Hostel.findOne({ where: { ...org, id: hostelId }, ...t });
@@ -47,7 +49,7 @@ async function buildHostel(ctx, perms, hostelId) {
     hostel: { id: h.id, name: h.name, code: h.code, type: h.type, status: h.status },
   };
 
-  if (can('bed.view')) {
+  if (can('dashboard.view_occupancy')) {
     const by = await countBy(Bed, { ...org, hostelId }, 'status', ctx);
     const c = Object.fromEntries(
       ['available', 'occupied', 'reserved', 'maintenance'].map((k) => [k, n(by[k])]),
@@ -103,7 +105,7 @@ async function buildHostel(ctx, perms, hostelId) {
     };
   }
 
-  if (can('student.view')) {
+  if (can('dashboard.view_students')) {
     const base = { ...org, hostelId };
     const status = await countBy(Student, base, 'status', ctx);
     const gender = await countBy(Student, { ...base, status: 'active' }, 'gender', ctx);
@@ -118,7 +120,7 @@ async function buildHostel(ctx, perms, hostelId) {
     };
   }
 
-  if (can('allocation.view')) {
+  if (can('dashboard.view_occupancy')) {
     const months = lastMonths(6);
     const since = months[0].from;
     const rows = await BedAllocation.findAll({
@@ -155,9 +157,9 @@ async function buildHostel(ctx, perms, hostelId) {
     }));
   }
 
-  if (can('fee_invoice.view') || can('fee_payment.view')) {
+  if (can('dashboard.view_finance')) {
     const fin = {};
-    if (can('fee_payment.view')) {
+    {
       const months = lastMonths(6);
       const pays = await FeePayment.findAll({
         where: { ...org, hostelId, created_at: { [Op.gte]: months[0].from } },
@@ -176,7 +178,7 @@ async function buildHostel(ctx, perms, hostelId) {
       fin.collectedSeries = months.map((m) => ({ label: m.label, amount: net(m).toFixed(2) }));
       fin.collectedThisMonth = net(months[months.length - 1]).toFixed(2);
     }
-    if (can('fee_invoice.view')) {
+    {
       const live = { ...org, hostelId, status: { [Op.in]: ['open', 'partial'] } };
       const rows = await FeeInvoice.findAll({
         where: live,
@@ -191,12 +193,12 @@ async function buildHostel(ctx, perms, hostelId) {
       fin.overdueAmount = overdue.reduce((a, r) => a.plus(due(r)), new Decimal(0)).toFixed(2);
       fin.openInvoices = rows.length;
     }
-    if (can('fine.view')) {
+    {
       fin.openFines = await Fine.count({ where: { ...org, hostelId, status: 'open' }, ...t });
     }
     out.finance = fin;
   }
-  if (can('expense.view')) {
+  if (can('dashboard.view_finance')) {
     out.expenses = {
       approvedThisMonth: (
         await sum(
@@ -215,7 +217,7 @@ async function buildHostel(ctx, perms, hostelId) {
     };
   }
 
-  if (can('attendance.view')) {
+  if (can('dashboard.view_attendance')) {
     const activeStudents = await Student.count({
       where: { ...org, hostelId, status: 'active' },
       ...t,
@@ -250,7 +252,7 @@ async function buildHostel(ctx, perms, hostelId) {
     };
   }
 
-  if (can('leave.view')) {
+  if (can('dashboard.view_leave')) {
     out.leaves = {
       pending: await LeaveRequest.count({ where: { ...org, hostelId, status: 'pending' }, ...t }),
       onLeaveToday: await LeaveRequest.count({
@@ -289,6 +291,8 @@ async function buildHostel(ctx, perms, hostelId) {
       out.leaves.upcoming.forEach((u) => (u.student_name = nm.get(u.student_id) || null));
     }
   }
+  const allow = (k) => (can('dashboard.view_' + k) ? { hostelId } : null);
+  Object.assign(out, await insights(ctx, allow, range), await opsInsights(ctx, allow));
   return out;
 }
 module.exports = { buildHostel };

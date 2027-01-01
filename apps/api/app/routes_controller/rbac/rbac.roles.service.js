@@ -22,6 +22,7 @@ const {
   forbidden,
 } = require('../../../utils/lib/errors');
 const { audit } = require('./rbac.catalogue.service');
+const { assertNoDependents } = require('../../helpers/dependents');
 
 const plain = (r) => (r ? r.get({ plain: true }) : r);
 const slug = (s) =>
@@ -165,8 +166,7 @@ async function setActive(ctx, id, isActive) {
 async function deleteRole(ctx, id) {
   const role = await getRole(ctx, id);
   if (role.isSystem) throw unprocessable('System roles cannot be deleted; deactivate instead');
-  if (await activeAssignments(ctx, id))
-    throw unprocessable('Role is assigned to users; revoke assignments or deactivate it');
+  await assertNoDependents(ctx, 'role', id, role.name);
   // Assignment history must survive => only roles with no history at all are physically deleted.
   const hist = await UserRole.count({ where: { roleId: id }, transaction: ctx.transaction });
   if (hist) {

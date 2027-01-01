@@ -16,6 +16,7 @@ const { audit } = require('../rbac/rbac.catalogue.service');
 const roles = require('../rbac/rbac.roles.service');
 const { conflict, notFound, unprocessable, badRequest } = require('../../../utils/lib/errors');
 const billing = require('../billing/billing.core');
+const { assertNoDependents } = require('../../helpers/dependents');
 const plans = require('../billing/plan.service');
 const plain = (r) => (r ? r.get({ plain: true }) : r);
 
@@ -187,7 +188,7 @@ async function deleteBranch(ctx, id) {
     })) <= 1
   )
     throw unprocessable('An organization must keep at least one branch');
-  // Hostels block deletion while attached (FK); soft delete keeps history.
+  await assertNoDependents(ctx, 'branch', id, target.name);
   await target.update({ status: 'inactive' }, { transaction: ctx.transaction });
   await target.destroy({ transaction: ctx.transaction });
   await audit(ctx, 'delete', 'branch', id, null, null);

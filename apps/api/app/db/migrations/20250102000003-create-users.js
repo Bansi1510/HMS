@@ -29,7 +29,10 @@ module.exports = {
         },
         { checks: [['status', ['active', 'blocked']]] },
       );
-      await h.index(qi, tx, 'users', 'users_mobile_uq', ['mobile'], { unique: true, where: h.live });
+      await h.index(qi, tx, 'users', 'users_mobile_uq', ['mobile'], {
+        unique: true,
+        where: h.live,
+      });
       await h.index(qi, tx, 'users', 'users_username_uq', [h.lower('username')], {
         unique: true,
         where: { username: { [h.Op.ne]: null }, deleted_at: null },

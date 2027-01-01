@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { Icon } from '../ui/Icon';
 import { useAuth } from '../../lib/auth';
@@ -18,6 +19,17 @@ export function Sidebar({
   const loc = useLocation();
   const nav = useNavigate();
   const [open, setOpen] = useState<Record<string, boolean>>({});
+  const [fly, setFly] = useState<{ code: string; top: number; left: number } | null>(null);
+  const flyTimer = useRef<number>();
+  const showFly = (code: string, el: HTMLElement) => {
+    window.clearTimeout(flyTimer.current);
+    const r = el.getBoundingClientRect();
+    setFly({ code, top: r.top, left: r.right + 6 });
+  };
+  const hideFly = () => {
+    window.clearTimeout(flyTimer.current);
+    flyTimer.current = window.setTimeout(() => setFly(null), 150);
+  };
   const small = theme.sidebarSize === 'sm';
   const org = organizations.find((o) => o.organizationId === activeOrganizationId);
   const menu = me?.menu || [];
@@ -29,7 +41,7 @@ export function Sidebar({
   }, [loc.pathname, me]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const onGroup = (code: string, first?: string) => {
-    if (small && first) return nav(first);
+    if (small) return first ? nav(first) : undefined;
     setOpen((o) => ({ ...o, [code]: !o[code] }));
   };
 
@@ -93,7 +105,11 @@ export function Sidebar({
                 );
               }
               return (
-                <li key={g.code}>
+                <li
+                  key={g.code}
+                  onMouseEnter={(e) => small && showFly(g.code, e.currentTarget)}
+                  onMouseLeave={() => small && hideFly()}
+                >
                   <button
                     onClick={() => onGroup(g.code, g.modules[0]?.route)}
                     title={g.name}
@@ -137,6 +153,53 @@ export function Sidebar({
           </ul>
         </nav>
       </aside>
+      {small &&
+        fly &&
+        (() => {
+          const g = menu.find((x) => x.code === fly.code);
+          if (!g) return null;
+          const maxTop = window.innerHeight - (g.modules.length * 36 + 76);
+          return createPortal(
+            <div
+              onMouseEnter={() => window.clearTimeout(flyTimer.current)}
+              onMouseLeave={hideFly}
+              className="fixed z-[1100] pl-2"
+              style={{ top: Math.max(8, Math.min(fly.top - 6, maxTop)), left: fly.left - 6 }}
+            >
+              <div
+                className="relative w-60 rounded-lg border border-line bg-card p-2 text-[13px] text-ink"
+                style={{ boxShadow: '0 12px 32px rgb(15 23 42 / 0.2)' }}
+              >
+                <span className="absolute -left-1.5 top-4 h-3 w-3 rotate-45 border-b border-l border-line bg-card" />
+                <div className="mb-1 flex items-center gap-2 border-b border-line px-2 pb-2 pt-1">
+                  <span className="grid h-7 w-7 place-items-center rounded-md bg-primary/10 text-primary">
+                    <Icon name={g.icon} size={15} />
+                  </span>
+                  <span className="text-[13px] font-semibold text-heading">{g.name}</span>
+                </div>
+                <div className="max-h-[60vh] space-y-0.5 overflow-y-auto pt-1">
+                  {g.modules.map((m) => (
+                    <NavLink
+                      key={m.code}
+                      to={m.route}
+                      onClick={() => {
+                        setFly(null);
+                        closeMobile();
+                      }}
+                      className={({ isActive }) =>
+                        `flex items-center gap-2.5 rounded-md px-2.5 py-2 transition hover:bg-primary/10 hover:text-primary ${isActive ? 'bg-primary/10 font-semibold text-primary' : ''}`
+                      }
+                    >
+                      <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-current opacity-60" />
+                      <span className="truncate">{m.name}</span>
+                    </NavLink>
+                  ))}
+                </div>
+              </div>
+            </div>,
+            document.body,
+          );
+        })()}
     </>
   );
 }

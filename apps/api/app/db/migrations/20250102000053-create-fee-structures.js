@@ -26,12 +26,23 @@ module.exports = {
             ['frequency', ['monthly', 'one_time']],
             ['status', ['active', 'inactive']],
           ],
-          fks: [fk('category_id', 'fee_categories'), fk('hostel_id', 'hostels'), fk('room_type_id', 'room_types')],
+          fks: [
+            fk('category_id', 'fee_categories'),
+            fk('hostel_id', 'hostels'),
+            fk('room_type_id', 'room_types'),
+          ],
         },
       );
-      await h.index(qi, tx, 'fee_structures', 'fee_structures_idx', ['organization_id', 'hostel_id'], {
-        where: h.live,
-      });
+      await h.index(
+        qi,
+        tx,
+        'fee_structures',
+        'fee_structures_idx',
+        ['organization_id', 'hostel_id'],
+        {
+          where: h.live,
+        },
+      );
       await h.addUpdatedAtTrigger(qi, 'fee_structures', tx);
       await h.enableTenantRls(qi, 'fee_structures', tx);
     });

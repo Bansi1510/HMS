@@ -25,10 +25,17 @@ module.exports = {
           ],
         },
       );
-      await h.index(qi, tx, 'beds', 'beds_no_uq', ['organization_id', 'room_id', h.lower('bed_no')], {
-        unique: true,
-        where: h.live,
-      });
+      await h.index(
+        qi,
+        tx,
+        'beds',
+        'beds_no_uq',
+        ['organization_id', 'room_id', h.lower('bed_no')],
+        {
+          unique: true,
+          where: h.live,
+        },
+      );
       await h.index(qi, tx, 'beds', 'beds_status_idx', ['organization_id', 'hostel_id', 'status'], {
         where: h.live,
       });
@@ -45,7 +52,15 @@ module.exports = {
           RETURN NEW;
         END`,
       });
-      await h.trigger(qi, tx, 'beds', 'trg_beds_capacity', 'before', ['insert'], 'beds_capacity_guard');
+      await h.trigger(
+        qi,
+        tx,
+        'beds',
+        'trg_beds_capacity',
+        'before',
+        ['insert'],
+        'beds_capacity_guard',
+      );
       // 2) a bed in use can never be soft-deleted, and a room/bed keeps its hostel
       await h.fnCreate(qi, tx, {
         name: 'beds_in_use_guard',
@@ -65,7 +80,8 @@ module.exports = {
   async down(qi) {
     await qi.dropTable('beds', { cascade: true });
     await qi.sequelize.transaction(async (tx) => {
-      for (const f of ['beds_capacity_guard()', 'beds_in_use_guard()']) await pg.dropFunction(qi, tx, f);
+      for (const f of ['beds_capacity_guard()', 'beds_in_use_guard()'])
+        await pg.dropFunction(qi, tx, f);
     });
   },
 };

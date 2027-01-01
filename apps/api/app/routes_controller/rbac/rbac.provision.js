@@ -10,6 +10,23 @@ const NOT_DELETE = (k) => act(k) !== 'delete';
 const ADMIN_EXCLUDE = ['subscription', 'subscription_payment'];
 const INFRA = ['hostel', 'building', 'floor', 'room_type', 'room', 'bed', 'facility'];
 const STUDENT = ['student', 'student_admission', 'guardian', 'student_document'];
+// dashboard.view_<insight> rights a template gets (dashboard.view itself is granted to every role by the sync)
+const dash = (insights) => (k) => insights.map((i) => `dashboard.view_${i}`).includes(k);
+// which existing right shows that a member already works with an insight's data (used once, to backfill custom roles)
+const INSIGHT_SOURCE = {
+  occupancy: ['bed.view', 'allocation.view'],
+  students: ['student.view', 'student_admission.view'],
+  attendance: ['attendance.view'],
+  leave: ['leave.view'],
+  finance: ['fee_invoice.view', 'fee_payment.view', 'expense.view', 'deposit.view'],
+  mess: ['mess_subscription.view'],
+  visitors: ['visitor.view'],
+  staff: ['staff.view', 'salary.view'],
+  maintenance: ['complaint.view', 'maintenance_request.view'],
+  inventory: ['inventory_item.view', 'asset.view'],
+  subscription: ['subscription.view'],
+  activity: ['org_user.view'],
+};
 
 const TEMPLATES = [
   {
@@ -31,6 +48,7 @@ const TEMPLATES = [
     description: 'Runs day-to-day hostel operations.',
     match: (k) =>
       NOT_DELETE(k) &&
+      k !== 'dashboard.view_subscription' &&
       ![
         'permission_group',
         'permission_module',
@@ -62,7 +80,21 @@ const TEMPLATES = [
         'mess_subscription',
       ])(k) &&
         NOT_DELETE(k)) ||
-      (inMods(['mess_plan'])(k) && act(k) === 'view') ||
+      (inMods(['mess_plan', 'staff', 'shift', 'maintenance_request'])(k) && act(k) === 'view') ||
+      (inMods(['maintenance_request'])(k) && ['add', 'edit'].includes(act(k))) ||
+      (inMods(['staff_attendance', 'inventory_item'])(k) &&
+        ['view', 'add', 'edit'].includes(act(k))) ||
+      (inMods(['asset', 'vendor', 'purchase_order'])(k) && act(k) === 'view') ||
+      dash([
+        'occupancy',
+        'students',
+        'attendance',
+        'leave',
+        'mess',
+        'visitors',
+        'maintenance',
+        'activity',
+      ])(k) ||
       k === 'dashboard.view',
   },
   {
@@ -80,9 +112,21 @@ const TEMPLATES = [
         'ledger',
         'deposit',
         'report',
+        'salary',
       ])(k) &&
         act(k) !== 'delete') ||
-      (inMods([...STUDENT, 'allocation'])(k) && act(k) === 'view') ||
+      (inMods([
+        ...STUDENT,
+        'allocation',
+        'staff',
+        'maintenance_request',
+        'inventory_item',
+        'asset',
+        'vendor',
+        'purchase_order',
+      ])(k) &&
+        act(k) === 'view') ||
+      dash(['finance', 'students'])(k) ||
       k === 'dashboard.view',
   },
   {
@@ -91,7 +135,8 @@ const TEMPLATES = [
     description: 'Front desk and visitors.',
     match: (k) =>
       (inMods(['visitor'])(k) && NOT_DELETE(k)) ||
-      (inMods(['student', 'allocation', 'announcement'])(k) && act(k) === 'view'),
+      (inMods(['student', 'allocation', 'announcement'])(k) && act(k) === 'view') ||
+      dash(['occupancy', 'visitors'])(k),
   },
   {
     code: 'security_guard',
@@ -99,7 +144,8 @@ const TEMPLATES = [
     description: 'Gate and incident logging.',
     match: (k) =>
       (inMods(['visitor', 'security_incident'])(k) && ['view', 'add', 'edit'].includes(act(k))) ||
-      k === 'attendance.view',
+      k === 'attendance.view' ||
+      dash(['visitors'])(k),
   },
   {
     code: 'maintenance_staff',
@@ -108,7 +154,8 @@ const TEMPLATES = [
     match: (k) =>
       (inMods(['complaint', 'maintenance_request'])(k) &&
         ['view', 'edit', 'add'].includes(act(k))) ||
-      k === 'inventory_item.view',
+      ['inventory_item.view', 'inventory_item.edit', 'asset.view'].includes(k) || // edit = issue / adjust stock
+      dash(['maintenance', 'inventory'])(k),
   },
 ];
 
@@ -168,4 +215,38 @@ async function syncSystemRoles(ctx) {
       );
   }
 }
-module.exports = { provisionSystemRoles, syncSystemRoles, TEMPLATES };
+/**
+ * One-time backfill when the per-insight dashboard rights were introduced: every role that can already open the dashboard
+ * and already holds the right that shows an insight's data receives that insight's right, so nobody loses what they saw.
+ * Add-only. Run by a seeder (tracked, so it never re-adds a right an admin later removes).
+ */
+async function backfillDashboardInsights(ctx) {
+  const rights = await enforcedRights(ctx);
+  const byKey = new Map(rights.map((r) => [r.key, r.id]));
+  const viewId = byKey.get('dashboard.view');
+  if (!viewId) return;
+  const roles = await Role.findAll({
+    where: { organizationId: ctx.organizationId },
+    transaction: ctx.transaction,
+  });
+  for (const role of roles) {
+    if (role.grantsAll) continue;
+    const have = new Set(
+      (
+        await RolePermission.findAll({ where: { roleId: role.id }, transaction: ctx.transaction })
+      ).map((p) => p.rightId),
+    );
+    if (!have.has(viewId)) continue;
+    const keys = new Set([...byKey].filter(([, id]) => have.has(id)).map(([k]) => k));
+    const add = Object.entries(INSIGHT_SOURCE)
+      .filter(([, src]) => src.some((k) => keys.has(k)))
+      .map(([i]) => byKey.get(`dashboard.view_${i}`))
+      .filter((id) => id && !have.has(id));
+    if (add.length)
+      await RolePermission.bulkCreate(
+        add.map((rightId) => ({ organizationId: ctx.organizationId, roleId: role.id, rightId })),
+        { transaction: ctx.transaction },
+      );
+  }
+}
+module.exports = { provisionSystemRoles, syncSystemRoles, backfillDashboardInsights, TEMPLATES };

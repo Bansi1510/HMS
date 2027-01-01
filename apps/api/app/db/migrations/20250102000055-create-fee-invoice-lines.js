@@ -25,7 +25,10 @@ module.exports = {
           fks: [fk('invoice_id', 'fee_invoices'), fk('category_id', 'fee_categories')],
         },
       );
-      await h.index(qi, tx, 'fee_invoice_lines', 'fee_invoice_lines_idx', ['organization_id', 'invoice_id']);
+      await h.index(qi, tx, 'fee_invoice_lines', 'fee_invoice_lines_idx', [
+        'organization_id',
+        'invoice_id',
+      ]);
       await h.makeImmutable(qi, 'fee_invoice_lines', tx);
       await pg.revoke(qi, tx, 'UPDATE, DELETE', 'fee_invoice_lines', 'hms_app');
       await h.enableTenantRls(qi, 'fee_invoice_lines', tx);

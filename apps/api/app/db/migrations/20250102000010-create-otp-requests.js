@@ -18,7 +18,10 @@ module.exports = {
         ip: str(64),
         created_at: createdAt,
       });
-      await h.index(qi, tx, 'otp_requests', 'otp_requests_mobile_idx', ['mobile', h.desc('created_at')]);
+      await h.index(qi, tx, 'otp_requests', 'otp_requests_mobile_idx', [
+        'mobile',
+        h.desc('created_at'),
+      ]);
       await h.index(qi, tx, 'otp_requests', 'otp_requests_ip_idx', ['ip', h.desc('created_at')]);
       await pg.ifRoleExists(qi, tx, 'hms_platform', [
         pg.sqlGrant('SELECT, INSERT, UPDATE', 'otp_requests', 'hms_platform'),

@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
+import Select from '../../components/ui/Select';
+import { usePageSize } from '../../hooks/usePageSize';
 import { Grid } from '../../components/ui/Grid';
 import { useAppDispatch, useAppSelector } from '../../store/hooks';
 import { useAction } from '../../hooks/useAction';
@@ -19,7 +21,6 @@ import {
   ErrorState,
   Field,
   PageHeader,
-  Pagination,
   Skeleton,
   Spinner,
   errMsg,
@@ -135,11 +136,11 @@ function Entry({ act, onClose }: { act: NonNullable<Act>; onClose: () => void })
       ) : (
         <div className="grid gap-x-3 sm:grid-cols-2">
           <Field label="Mode">
-            <select className="input" value={mode} onChange={(e) => setMode(e.target.value)}>
+            <Select className="input" value={mode} onChange={(e) => setMode(e.target.value)}>
               {MODES.map((m) => (
                 <option key={m}>{m}</option>
               ))}
-            </select>
+            </Select>
           </Field>
           <Field label="Reference">
             <input
@@ -230,14 +231,16 @@ export default function Deposits() {
   const { can } = useAuth();
   const dispatch = useAppDispatch();
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = usePageSize();
   const [search, setSearch] = useState('');
   const [held, setHeld] = useState(true);
   const [act, setAct] = useState<Act>(null);
   const [view, setView] = useState<string | null>(null);
   const q = useAppSelector(selectDeposits);
   const load = useCallback(
-    () => void dispatch(fetchDeposits({ page, limit: 10, q: search, held: held ? 'true' : '' })),
-    [dispatch, page, search, held],
+    () =>
+      void dispatch(fetchDeposits({ page, limit: pageSize, q: search, held: held ? 'true' : '' })),
+    [dispatch, pageSize, page, search, held],
   );
   useEffect(() => load(), [load]);
   const done = load;
@@ -355,12 +358,13 @@ export default function Deposits() {
                   ),
                 },
               ]}
-            />
-            <Pagination
-              page={q.data.meta!.page}
-              limit={q.data.meta!.limit}
-              total={q.data.meta!.total}
-              onPage={setPage}
+              paging={{
+                onLimit: setPageSize,
+                page: q.data.meta!.page,
+                limit: q.data.meta!.limit,
+                total: q.data.meta!.total,
+                onPage: setPage,
+              }}
             />
           </>
         )}

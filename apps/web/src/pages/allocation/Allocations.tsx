@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
+import Select from '../../components/ui/Select';
+import { usePageSize } from '../../hooks/usePageSize';
 import { Grid } from '../../components/ui/Grid';
 import { Link } from 'react-router-dom';
 import { useAppDispatch, useAppSelector } from '../../store/hooks';
@@ -26,7 +28,6 @@ import {
   ErrorState,
   Field,
   PageHeader,
-  Pagination,
   Skeleton,
   Spinner,
   errMsg,
@@ -171,7 +172,7 @@ function AllocateModal({ onClose }: { onClose: () => void }) {
         <StudentPicker value={student} onChange={setStudent} />
       </Field>
       <Field label="Hostel" required>
-        <select
+        <Select
           className="input"
           value={hostel}
           onChange={(e) => {
@@ -185,10 +186,10 @@ function AllocateModal({ onClose }: { onClose: () => void }) {
               {o.label}
             </option>
           ))}
-        </select>
+        </Select>
       </Field>
       <Field label="Available bed" required>
-        <select
+        <Select
           className="input"
           disabled={!hostel}
           value={bedId}
@@ -202,7 +203,7 @@ function AllocateModal({ onClose }: { onClose: () => void }) {
               Room {b.room_no} · Bed {b.bed_no}
             </option>
           ))}
-        </select>
+        </Select>
       </Field>
       <div className="grid gap-x-3 sm:grid-cols-2">
         <Field label="Start date">
@@ -306,14 +307,14 @@ function ActionModal({ act, onClose }: { act: NonNullable<Act>; onClose: () => v
     >
       {act.kind === 'transfer' && (
         <Field label="New bed" required>
-          <select className="input" value={bedId} onChange={(e) => setBedId(e.target.value)}>
+          <Select className="input" value={bedId} onChange={(e) => setBedId(e.target.value)}>
             <option value="">Select…</option>
             {beds.data?.rows.map((b) => (
               <option key={b.id} value={b.id}>
                 {b.hostel_name} · Room {b.room_no} · Bed {b.bed_no}
               </option>
             ))}
-          </select>
+          </Select>
         </Field>
       )}
       {act.kind === 'vacate' && (
@@ -356,6 +357,7 @@ export default function Allocations() {
   const { toast } = useToast();
   const dispatch = useAppDispatch();
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = usePageSize();
   const [status, setStatus] = useState('active');
   const [hostelId, setHostelId] = useState('');
   const [search, setSearch] = useState('');
@@ -364,8 +366,8 @@ export default function Allocations() {
   const hostels = useOptions('/hostels', (r) => r.name);
   const q = useAppSelector(selectAllocations);
   const load = useCallback(
-    () => void dispatch(fetchAllocations({ page, limit: 10, status, hostelId, q: search })),
-    [dispatch, page, status, hostelId, search],
+    () => void dispatch(fetchAllocations({ page, limit: pageSize, status, hostelId, q: search })),
+    [dispatch, pageSize, page, status, hostelId, search],
   );
   useEffect(() => load(), [load]);
   const refresh = () => {
@@ -404,7 +406,7 @@ export default function Allocations() {
               setPage(1);
             }}
           />
-          <select
+          <Select
             className="input max-w-[170px]"
             aria-label="Status"
             value={status}
@@ -417,8 +419,8 @@ export default function Allocations() {
             {['active', 'reserved', 'ended', 'cancelled'].map((x) => (
               <option key={x}>{x}</option>
             ))}
-          </select>
-          <select
+          </Select>
+          <Select
             className="input max-w-[200px]"
             aria-label="Hostel"
             value={hostelId}
@@ -433,7 +435,7 @@ export default function Allocations() {
                 {o.label}
               </option>
             ))}
-          </select>
+          </Select>
         </div>
         {q.status === 'idle' || (q.status === 'loading' && !q.data.meta) ? (
           <Skeleton />
@@ -530,12 +532,13 @@ export default function Allocations() {
                   ),
                 },
               ]}
-            />
-            <Pagination
-              page={q.data.meta!.page}
-              limit={q.data.meta!.limit}
-              total={q.data.meta!.total}
-              onPage={setPage}
+              paging={{
+                onLimit: setPageSize,
+                page: q.data.meta!.page,
+                limit: q.data.meta!.limit,
+                total: q.data.meta!.total,
+                onPage: setPage,
+              }}
             />
           </>
         )}

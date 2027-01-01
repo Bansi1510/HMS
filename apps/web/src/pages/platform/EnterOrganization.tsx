@@ -1,3 +1,4 @@
+import { Icon } from '../../components/ui/Icon';
 import { ReactNode, useEffect, useState } from 'react';
 import { useAppDispatch, useAppSelector } from '../../store/hooks';
 import { enterPlatformOrganization } from '../../slices/platformEnter/thunk';
@@ -111,7 +112,7 @@ function Users({ id, name, onClose }: { id: string; name: string; onClose: () =>
 export function EnterOrganization({
   id,
   name,
-  children = 'Mock login',
+  children,
 }: {
   id: string;
   name: string;
@@ -124,15 +125,25 @@ export function EnterOrganization({
   return (
     <>
       <button
-        className="btn-primary btn-sm"
+        className="btn-primary btn-sm btn-icon"
+        aria-label={`Mock login to ${name}`}
         disabled={go.isPending}
         onClick={() => go.mutate(undefined)}
         title={`Sign in to ${name} immediately`}
       >
-        {go.isPending && !go.variables?.userId ? <Spinner /> : children}
+        {go.isPending && !go.variables?.userId ? (
+          <Spinner />
+        ) : (
+          (children ?? <Icon name="key" size={16} />)
+        )}
       </button>
-      <button className="btn-light btn-sm" onClick={() => setUsers(true)}>
-        Users
+      <button
+        className="btn-light btn-sm btn-icon"
+        aria-label={`Users of ${name}`}
+        title="Users"
+        onClick={() => setUsers(true)}
+      >
+        <Icon name="users" size={16} />
       </button>
       {users && <Users id={id} name={name} onClose={() => setUsers(false)} />}
     </>

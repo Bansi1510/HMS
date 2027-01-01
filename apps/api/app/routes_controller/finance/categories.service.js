@@ -1,3 +1,4 @@
+const { assertNoDependents } = require('../../helpers/dependents');
 const { FeeCategory, FeeStructure } = require('../../db/models');
 const { notFound, conflict } = require('../../../utils/lib/errors');
 const { page, like, unique, audit } = require('../../helpers/tenantSql');
@@ -54,11 +55,7 @@ async function update(ctx, id, d) {
 }
 async function remove(ctx, id) {
   const c = await must(ctx, id);
-  const used = await FeeStructure.count({
-    where: { organizationId: ctx.organizationId, categoryId: id },
-    ...t(ctx),
-  });
-  if (used) throw conflict('This category is used by a fee structure; deactivate it instead');
+  await assertNoDependents(ctx, 'fee_category', id, c.name);
   await c.destroy(t(ctx));
   await audit(ctx, 'delete', 'fee_category', id, dto(c), null);
   return { id };

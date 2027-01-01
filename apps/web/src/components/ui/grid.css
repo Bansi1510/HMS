@@ -36,6 +36,7 @@
 }
 .hms-grid .dx-datagrid-rowsview .dx-row.dx-state-hover:not(.dx-selection) > td {
   background: rgb(var(--primary) / 0.08) !important;
+  color: rgb(var(--ink)) !important;
 }
 .hms-grid .dx-datagrid-nodata {
   color: rgb(var(--muted));
@@ -68,4 +69,359 @@
 }
 [data-layout-mode='dark'] .hms-grid .dx-icon {
   color: rgb(var(--muted));
+}
+
+/* ---- compact, single-line rows; slim toolbar; calm sticky Actions column ---- */
+.hms-grid .dx-datagrid-rowsview .dx-row > td,
+.hms-grid .dx-datagrid-headers .dx-header-row > td {
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.hms-grid .badge,
+.hms-grid .btn-sm {
+  white-space: nowrap;
+}
+.hms-grid .dx-datagrid-header-panel {
+  padding: 4px 12px;
+  border-bottom: 1px solid rgb(var(--line));
+  background: rgb(var(--card));
+}
+.hms-grid .dx-datagrid-header-panel .dx-toolbar {
+  background: transparent;
+  margin: 0;
+}
+.hms-grid .dx-datagrid-header-panel .dx-toolbar-items-container {
+  height: 30px;
+}
+.hms-grid-count {
+  font-size: 12px;
+  color: rgb(var(--muted));
+}
+.hms-grid .dx-datagrid-content-fixed {
+  box-shadow: -6px 0 8px -8px rgb(0 0 0 / 0.25);
+}
+.hms-grid
+  .dx-datagrid
+  .dx-datagrid-content-fixed
+  .dx-datagrid-table
+  .dx-row
+  > td.dx-pointer-events-none,
+.hms-grid .dx-datagrid-headers .dx-header-row > td.dx-command-edit {
+  border-left: 0;
+}
+.hms-grid .dx-datagrid-rowsview .dx-row > td {
+  padding-top: 8px;
+  padding-bottom: 8px;
+}
+/* one fixed row height so the sticky Actions column always lines up with the scrolling columns */
+.hms-grid .dx-datagrid-rowsview .dx-data-row > td {
+  height: 46px;
+  padding-top: 0;
+  padding-bottom: 0;
+  box-sizing: border-box;
+}
+.hms-grid .dx-datagrid-rowsview .dx-data-row > td .btn-sm {
+  line-height: 1.2;
+}
+
+/* ---- reference look: bordered cells, group panel, filter row, toolbar ---- */
+.hms-grid .dx-datagrid {
+  border: 1px solid rgb(var(--line));
+  border-radius: 4px;
+}
+.hms-grid .dx-datagrid .dx-column-lines > td {
+  border-left: 1px solid rgb(var(--line));
+  border-right: 1px solid rgb(var(--line));
+}
+.hms-grid .dx-datagrid-headers .dx-header-row > td {
+  font-size: 12px;
+  text-transform: none;
+  letter-spacing: 0;
+  font-weight: 600;
+  text-align: center;
+}
+.hms-grid .dx-datagrid-header-panel {
+  padding: 8px 12px;
+  border-bottom: 0;
+}
+.hms-grid .dx-datagrid-header-panel .dx-toolbar-items-container {
+  height: 38px;
+}
+.hms-grid .dx-datagrid-header-panel .dx-datagrid-group-panel .dx-group-panel-message {
+  color: rgb(var(--ink));
+  font-size: 12px;
+  padding-top: 8px;
+}
+.hms-grid .dx-datagrid-filter-row {
+  background: rgb(var(--card));
+}
+.hms-grid .dx-datagrid-filter-row .dx-editor-cell .dx-texteditor {
+  background: transparent;
+}
+.hms-grid .dx-datagrid-filter-panel {
+  border-top: 1px solid rgb(var(--line));
+  background: rgb(var(--card));
+  color: rgb(var(--ink));
+}
+.hms-grid .dx-datagrid-filter-panel .dx-datagrid-filter-panel-text,
+.hms-grid .dx-datagrid-filter-panel .dx-icon-filter {
+  color: rgb(var(--ink));
+}
+.hms-grid .dx-datagrid-search-panel {
+  margin: 0;
+}
+.hms-grid .dx-command-select {
+  width: 40px;
+  min-width: 40px;
+}
+.hms-grid .dx-checkbox-checked .dx-checkbox-icon,
+.hms-grid .dx-checkbox-indeterminate .dx-checkbox-icon {
+  color: rgb(var(--primary));
+}
+.hms-grid .dx-data-row.dx-selection > td,
+.hms-grid .dx-data-row.dx-selection:hover > td {
+  background: rgb(var(--primary) / 0.1) !important;
+  color: inherit;
+}
+.hms-grid .dx-datagrid-headers .dx-header-row > td.dx-datagrid-action .dx-column-indicators {
+  float: none;
+}
+
+/* Dropdowns (filter-row selects, header filter, column chooser, pager) in the app theme */
+.dx-popup-wrapper .dx-overlay-content,
+.dx-dropdowneditor-overlay .dx-overlay-content {
+  border: 1px solid theme('colors.line');
+  border-radius: 6px;
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.12);
+  font-family: inherit;
+}
+.dx-popup-wrapper .dx-list-item,
+.dx-dropdowneditor-overlay .dx-list-item {
+  font-size: 13px;
+  color: theme('colors.ink');
+}
+.dx-list-item.dx-state-hover,
+.dx-list-item.dx-state-focused {
+  background: rgb(var(--primary) / 0.08);
+}
+.dx-list-item.dx-item-selected {
+  background: rgb(var(--primary) / 0.14);
+  color: theme('colors.primary');
+  font-weight: 600;
+}
+.hms-grid .dx-texteditor.dx-editor-outlined,
+.hms-grid .dx-texteditor.dx-editor-filled {
+  border-radius: 4px;
+}
+.hms-grid .dx-dropdowneditor-icon {
+  color: theme('colors.muted');
+}
+.hms-grid .dx-dropdowneditor.dx-state-hover .dx-dropdowneditor-icon,
+.hms-grid .dx-dropdowneditor-active .dx-dropdowneditor-icon {
+  color: theme('colors.primary');
+}
+.dx-popup-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: theme('colors.heading');
+}
+.dx-checkbox-checked .dx-checkbox-icon,
+.dx-checkbox-indeterminate .dx-checkbox-icon {
+  color: theme('colors.primary');
+}
+
+/* DevExtreme pager in the app theme */
+.hms-grid .dx-datagrid-pager {
+  border-top: 1px solid theme('colors.line');
+  padding: 10px 16px;
+  font-size: 12px;
+  color: theme('colors.muted');
+}
+.hms-grid .dx-pager .dx-page-sizes .dx-page-size {
+  border-radius: 999px;
+  padding: 6px 12px;
+  color: theme('colors.ink');
+}
+.hms-grid .dx-pager .dx-page-sizes .dx-selection {
+  background: theme('colors.primary');
+  color: #fff;
+}
+.hms-grid .dx-pager .dx-pages .dx-page {
+  border-radius: 999px;
+  min-width: 32px;
+  padding: 7px 8px;
+  text-align: center;
+  color: theme('colors.ink');
+}
+.hms-grid .dx-pager .dx-pages .dx-selection {
+  background: theme('colors.primary');
+  color: #fff;
+}
+.hms-grid .dx-pager .dx-pages .dx-info {
+  color: theme('colors.muted');
+}
+.hms-grid .dx-pager .dx-navigate-button {
+  color: theme('colors.primary');
+}
+
+/* ---- Dark mode: every DevExtreme surface follows the app tokens ---- */
+[data-layout-mode='dark'] .dx-widget,
+[data-layout-mode='dark'] .dx-widget input,
+[data-layout-mode='dark'] .dx-widget textarea {
+  color: rgb(var(--ink));
+}
+[data-layout-mode='dark'] .dx-datagrid,
+[data-layout-mode='dark'] .dx-datagrid-headers,
+[data-layout-mode='dark'] .dx-datagrid-rowsview,
+[data-layout-mode='dark'] .dx-datagrid-rowsview .dx-row,
+[data-layout-mode='dark'] .dx-datagrid .dx-datagrid-content,
+[data-layout-mode='dark'] .dx-datagrid-container,
+[data-layout-mode='dark'] .dx-datagrid-group-panel,
+[data-layout-mode='dark'] .dx-datagrid-filter-panel,
+[data-layout-mode='dark'] .dx-datagrid-pager,
+[data-layout-mode='dark'] .dx-datagrid-header-panel {
+  background-color: rgb(var(--card));
+  color: rgb(var(--ink));
+}
+[data-layout-mode='dark'] .hms-grid .dx-datagrid-headers .dx-header-row > td {
+  background-color: rgb(var(--page));
+  color: rgb(var(--heading));
+}
+[data-layout-mode='dark'] .hms-grid .dx-datagrid-rowsview .dx-row-alt > td,
+[data-layout-mode='dark'] .hms-grid .dx-datagrid-rowsview .dx-row.dx-row-alt > td {
+  background-color: rgb(var(--page) / 0.55);
+}
+[data-layout-mode='dark'] .hms-grid .dx-datagrid-rowsview .dx-row > td,
+[data-layout-mode='dark'] .hms-grid .dx-datagrid-headers .dx-header-row > td,
+[data-layout-mode='dark'] .hms-grid .dx-datagrid-filter-row > td {
+  border-color: rgb(var(--line));
+}
+/* filter row, search box, any text/select editor */
+[data-layout-mode='dark'] .dx-texteditor,
+[data-layout-mode='dark'] .dx-texteditor.dx-editor-outlined,
+[data-layout-mode='dark'] .dx-texteditor.dx-editor-filled,
+[data-layout-mode='dark'] .dx-texteditor-container,
+[data-layout-mode='dark'] .dx-datagrid-filter-row .dx-editor-cell .dx-texteditor,
+[data-layout-mode='dark'] .dx-datagrid-filter-row .dx-editor-cell .dx-texteditor-input {
+  background-color: rgb(var(--card));
+  color: rgb(var(--ink));
+  border-color: rgb(var(--line));
+}
+[data-layout-mode='dark'] .dx-datagrid-filter-row {
+  background-color: rgb(var(--card));
+}
+[data-layout-mode='dark'] .dx-placeholder::before {
+  color: rgb(var(--muted));
+}
+[data-layout-mode='dark'] .dx-icon,
+[data-layout-mode='dark'] .dx-icon-search,
+[data-layout-mode='dark'] .dx-dropdowneditor-icon,
+[data-layout-mode='dark'] .dx-datagrid-search-panel .dx-icon,
+[data-layout-mode='dark'] .dx-header-filter,
+[data-layout-mode='dark'] .dx-sort {
+  color: rgb(var(--muted));
+}
+/* popups: column chooser, header filter, filter builder, context menus, dropdown lists */
+[data-layout-mode='dark'] .dx-popup-wrapper .dx-overlay-content,
+[data-layout-mode='dark'] .dx-overlay-content,
+[data-layout-mode='dark'] .dx-popup-content,
+[data-layout-mode='dark'] .dx-popup-normal,
+[data-layout-mode='dark'] .dx-popup-title,
+[data-layout-mode='dark'] .dx-popup-bottom,
+[data-layout-mode='dark'] .dx-dropdowneditor-overlay .dx-overlay-content,
+[data-layout-mode='dark'] .dx-menu-base,
+[data-layout-mode='dark'] .dx-context-menu .dx-overlay-content,
+[data-layout-mode='dark'] .dx-scrollable-container,
+[data-layout-mode='dark'] .dx-treeview,
+[data-layout-mode='dark'] .dx-list {
+  background-color: rgb(var(--card));
+  color: rgb(var(--ink));
+  border-color: rgb(var(--line));
+}
+[data-layout-mode='dark'] .dx-popup-title,
+[data-layout-mode='dark'] .dx-popup-title .dx-closebutton .dx-icon {
+  color: rgb(var(--heading));
+}
+[data-layout-mode='dark'] .dx-checkbox-text,
+[data-layout-mode='dark'] .dx-treeview-item,
+[data-layout-mode='dark'] .dx-treeview-item-content,
+[data-layout-mode='dark'] .dx-treeview-node-container .dx-item-content,
+[data-layout-mode='dark'] .dx-list-item,
+[data-layout-mode='dark'] .dx-list-item-content,
+[data-layout-mode='dark'] .dx-menu-item-text,
+[data-layout-mode='dark'] .dx-columnchooser-item,
+[data-layout-mode='dark'] .dx-empty-message {
+  color: rgb(var(--ink));
+}
+[data-layout-mode='dark'] .dx-checkbox-icon {
+  background-color: rgb(var(--card));
+  border-color: rgb(var(--muted));
+}
+[data-layout-mode='dark'] .dx-list-item.dx-state-hover,
+[data-layout-mode='dark'] .dx-list-item.dx-state-focused,
+[data-layout-mode='dark'] .dx-menu-item-wrapper.dx-state-hover,
+[data-layout-mode='dark'] .dx-treeview-node .dx-item.dx-state-hover {
+  background-color: rgb(var(--primary) / 0.16);
+}
+[data-layout-mode='dark'] .dx-popup-bottom .dx-button,
+[data-layout-mode='dark'] .dx-toolbar .dx-button-normal {
+  background-color: rgb(var(--card));
+  color: rgb(var(--ink));
+  border-color: rgb(var(--line));
+}
+/* toolbar buttons, group panel, create-filter bar, pager */
+[data-layout-mode='dark'] .dx-datagrid .dx-toolbar .dx-button,
+[data-layout-mode='dark'] .dx-datagrid-header-panel .dx-button {
+  background-color: rgb(var(--card));
+  border-color: rgb(var(--line));
+}
+[data-layout-mode='dark'] .dx-datagrid-group-panel .dx-group-panel-message,
+[data-layout-mode='dark'] .dx-datagrid-filter-panel .dx-datagrid-filter-panel-text,
+[data-layout-mode='dark'] .dx-datagrid-filter-panel .dx-icon-filter {
+  color: rgb(var(--ink));
+}
+[data-layout-mode='dark'] .dx-pager .dx-page-sizes .dx-page-size,
+[data-layout-mode='dark'] .dx-pager .dx-pages .dx-page {
+  color: rgb(var(--ink));
+}
+[data-layout-mode='dark'] .dx-pager .dx-selection,
+[data-layout-mode='dark'] .dx-pager .dx-page-sizes .dx-selection,
+[data-layout-mode='dark'] .dx-pager .dx-pages .dx-selection {
+  background-color: rgb(var(--primary));
+  color: #fff;
+}
+[data-layout-mode='dark'] .dx-pager .dx-pages .dx-info {
+  color: rgb(var(--muted));
+}
+[data-layout-mode='dark'] .hms-grid .dx-data-row.dx-selection > td,
+[data-layout-mode='dark'] .hms-grid .dx-data-row.dx-selection:hover > td {
+  background-color: rgb(var(--primary) / 0.18);
+}
+
+/* Actions is always the first data column: keep its icon buttons left-aligned under the header */
+.hms-grid .dx-data-row > td:nth-child(2) .justify-end {
+  justify-content: flex-start;
+}
+.hms-grid .dx-data-row > td:nth-child(2) {
+  text-align: left !important;
+}
+
+/* Horizontal scrollbar: always visible and easy to grab when the columns are wider than the page */
+.hms-grid .dx-scrollable-scrollbar.dx-scrollbar-horizontal {
+  height: 14px;
+}
+.hms-grid .dx-scrollbar-horizontal .dx-scrollable-scroll {
+  height: 14px;
+  padding: 3px 0;
+}
+.hms-grid .dx-scrollable-scroll-content {
+  background-color: rgb(var(--muted) / 0.55);
+  border-radius: 999px;
+}
+.hms-grid .dx-scrollbar-hoverable:hover .dx-scrollable-scroll-content,
+.hms-grid .dx-scrollable-scroll.dx-state-hover .dx-scrollable-scroll-content {
+  background-color: rgb(var(--primary));
+}
+.hms-grid .dx-scrollable-scrollbar {
+  background: rgb(var(--page));
 }

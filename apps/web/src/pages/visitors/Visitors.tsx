@@ -1,4 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
+import { DeleteDialog } from '../../components/ui/DeleteDialog';
+import Select from '../../components/ui/Select';
+import { usePageSize } from '../../hooks/usePageSize';
 import { Grid } from '../../components/ui/Grid';
 import { useAppDispatch, useAppSelector } from '../../store/hooks';
 import {
@@ -10,14 +13,13 @@ import {
 import { selectVisitors } from '../../slices/visitor/reducer';
 import { useAuth } from '../../lib/auth';
 import { useToast } from '../../components/ui/Toast';
-import { Confirm, Modal } from '../../components/ui/Modal';
+import { Modal } from '../../components/ui/Modal';
 import {
   Badge,
   Empty,
   ErrorState,
   Field,
   PageHeader,
-  Pagination,
   Skeleton,
   Spinner,
   errMsg,
@@ -98,6 +100,7 @@ export default function Visitors() {
   const dispatch = useAppDispatch();
   const { hostelId, select } = useHostelPick(true);
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = usePageSize();
   const [status, setStatus] = useState('');
   const [search, setSearch] = useState('');
   const [adding, setAdding] = useState(false);
@@ -106,8 +109,8 @@ export default function Visitors() {
   const [del, setDel] = useState<any>(null);
   const q = useAppSelector(selectVisitors);
   const refresh = useCallback(
-    () => void dispatch(fetchVisitors({ hostelId, page, limit: 10, status, q: search })),
-    [dispatch, hostelId, page, status, search],
+    () => void dispatch(fetchVisitors({ hostelId, page, limit: pageSize, status, q: search })),
+    [dispatch, hostelId, pageSize, page, status, search],
   );
   useEffect(() => {
     refresh();
@@ -115,7 +118,6 @@ export default function Visitors() {
     return () => clearInterval(t);
   }, [refresh]);
   const [adding2, setAdding2] = useState(false);
-  const [removing, setRemoving] = useState(false);
   const add = () => {
     setAdding2(true);
     dispatch(
@@ -139,21 +141,6 @@ export default function Visitors() {
       })
       .catch((e) => toast('error', errMsg(e)))
       .finally(() => setAdding2(false));
-  };
-  const remove = (id: string) => {
-    setRemoving(true);
-    dispatch(deleteVisitor(id))
-      .unwrap()
-      .then(() => {
-        toast('success', 'Entry deleted');
-        setDel(null);
-        refresh();
-      })
-      .catch((e) => {
-        toast('error', errMsg(e));
-        setDel(null);
-      })
-      .finally(() => setRemoving(false));
   };
   const set = (k: keyof typeof blank) => (e: { target: { value: string } }) =>
     setF((s) => ({ ...s, [k]: e.target.value }));
@@ -183,7 +170,7 @@ export default function Visitors() {
               setPage(1);
             }}
           />
-          <select
+          <Select
             className="input max-w-[11rem]"
             aria-label="Status"
             value={status}
@@ -198,7 +185,7 @@ export default function Visitors() {
                 {label(s)}
               </option>
             ))}
-          </select>
+          </Select>
           {q.data.meta && <Badge tone="success">{q.data.meta.inside} inside now</Badge>}
         </Bar>
         {q.status === 'idle' || (q.status === 'loading' && !q.data.rows.length) ? (
@@ -300,12 +287,13 @@ export default function Visitors() {
                   ),
                 },
               ]}
-            />
-            <Pagination
-              page={q.data.meta!.page}
-              limit={q.data.meta!.limit}
-              total={q.data.meta!.total}
-              onPage={setPage}
+              paging={{
+                onLimit: setPageSize,
+                page: q.data.meta!.page,
+                limit: q.data.meta!.limit,
+                total: q.data.meta!.total,
+                onPage: setPage,
+              }}
             />
           </>
         )}
@@ -355,7 +343,7 @@ export default function Visitors() {
               />
             </Field>
             <Field label="ID proof">
-              <select
+              <Select
                 className="input"
                 aria-label="ID proof type"
                 value={f.idProofType}
@@ -367,7 +355,7 @@ export default function Visitors() {
                     {label(t)}
                   </option>
                 ))}
-              </select>
+              </Select>
             </Field>
             <Field label="ID number">
               <input
@@ -383,14 +371,15 @@ export default function Visitors() {
           </Field>
         </Modal>
       )}
-      <Confirm
-        open={!!del}
-        danger
-        title="Delete visitor entry"
-        message={`Delete the entry for ${del?.visitor_name}?`}
-        confirmText="Delete"
-        busy={removing}
-        onConfirm={() => remove(del.id)}
+      <DeleteDialog
+        target={del ? { id: del.id, name: String(del?.visitor_name ?? '') } : null}
+        entity={'visitor'}
+        singular={'visitor entry'}
+        onDelete={(id) => dispatch(deleteVisitor(id)).unwrap()}
+        onDeleted={() => {
+          toast('success', 'Entry deleted');
+          refresh();
+        }}
         onClose={() => setDel(null)}
       />
     </>

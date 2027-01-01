@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
+import Select from '../../components/ui/Select';
 import { useOptions } from '../../hooks/useOptions';
 
 export const MEALS = ['breakfast', 'lunch', 'snacks', 'dinner'] as const;
@@ -14,7 +15,7 @@ export function useHostelPick(allowAll = false) {
     if (!allowAll && !hostelId && hostels.opts.length) setHostelId(hostels.opts[0].value);
   }, [hostels.opts, hostelId, allowAll]);
   const select = (
-    <select
+    <Select
       className="input max-w-[16rem]"
       aria-label="Hostel"
       value={hostelId}
@@ -30,7 +31,7 @@ export function useHostelPick(allowAll = false) {
           {o.label}
         </option>
       ))}
-    </select>
+    </Select>
   );
   return { hostelId, select, hostels };
 }

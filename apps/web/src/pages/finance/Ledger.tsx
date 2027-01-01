@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import Select from '../../components/ui/Select';
 import { Grid } from '../../components/ui/Grid';
 import { useAppDispatch, useAppSelector } from '../../store/hooks';
 import { fetchLedger } from '../../slices/ledger/thunk';
@@ -44,7 +45,7 @@ export default function Ledger() {
           value={to}
           onChange={(e) => setTo(e.target.value)}
         />
-        <select
+        <Select
           className="input max-w-[14rem]"
           aria-label="Hostel"
           value={hostelId}
@@ -56,7 +57,7 @@ export default function Ledger() {
               {o.label}
             </option>
           ))}
-        </select>
+        </Select>
       </div>
       {q.status === 'error' ? (
         <ErrorState error={q.error} retry={load} />

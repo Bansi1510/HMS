@@ -31,9 +31,16 @@ module.exports = {
           fks: [{ fields: ['organization_id', 'deposit_id'], table: 'security_deposits' }],
         },
       );
-      await h.index(qi, tx, 'deposit_transactions', 'deposit_tx_receipt_uq', ['organization_id', 'receipt_no'], {
-        unique: true,
-      });
+      await h.index(
+        qi,
+        tx,
+        'deposit_transactions',
+        'deposit_tx_receipt_uq',
+        ['organization_id', 'receipt_no'],
+        {
+          unique: true,
+        },
+      );
       await h.index(qi, tx, 'deposit_transactions', 'deposit_tx_idx', [
         'organization_id',
         'deposit_id',

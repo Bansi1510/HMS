@@ -32,10 +32,17 @@ module.exports = {
         ['organization_id', 'student_id', 'guardian_id'],
         { unique: true, where: h.live },
       );
-      await h.index(qi, tx, 'student_guardians', 'student_guardians_primary_uq', ['organization_id', 'student_id'], {
-        unique: true,
-        where: { is_primary: true, deleted_at: null },
-      });
+      await h.index(
+        qi,
+        tx,
+        'student_guardians',
+        'student_guardians_primary_uq',
+        ['organization_id', 'student_id'],
+        {
+          unique: true,
+          where: { is_primary: true, deleted_at: null },
+        },
+      );
       await h.enableTenantRls(qi, 'student_guardians', tx);
     });
   },

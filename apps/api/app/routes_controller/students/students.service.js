@@ -8,6 +8,7 @@ const { notFound, unprocessable, forbidden, conflict } = require('../../../utils
 const { page, like, unique, audit, scopeOf, needHostel } = require('../../helpers/tenantSql');
 const { inScope, Op, destroyRow, countBy } = require('../../helpers/query');
 const { nextSequence } = require('../../db/dbFunctions');
+const { assertNoDependents } = require('../../helpers/dependents');
 const {
   sequelize,
   Student,
@@ -271,7 +272,7 @@ async function deleteStudent(ctx, perms, id) {
   needRow(perms, 'student.delete', s.hostel_id);
   if (s.status === 'active')
     throw unprocessable('Mark the student inactive or alumni before deleting');
-  if (await hasLiveBed(ctx, id)) throw unprocessable('The student still has a bed; vacate first');
+  await assertNoDependents(ctx, 'student', id, s.full_name);
   await destroyRow(ctx, Student, id, 'Not found');
   await audit(ctx, 'delete', 'student', id, { admission_no: s.admission_no });
   return { deleted: true };
@@ -417,8 +418,7 @@ async function updateGuardian(ctx, perms, id, d) {
 async function deleteGuardian(ctx, perms, id) {
   if (!(await guardianRow(ctx, id))) throw notFound('Guardian not found');
   await needGuardian(ctx, perms, 'guardian.delete', id);
-  if (await StudentGuardian.count({ where: org(ctx, { guardianId: id }), ...t(ctx) }))
-    throw unprocessable('Unlink this guardian from all students first');
+  await assertNoDependents(ctx, 'guardian', id);
   await destroyRow(ctx, Guardian, id, 'Not found');
   await audit(ctx, 'delete', 'guardian', id);
   return { deleted: true };
@@ -825,6 +825,7 @@ async function deleteDocument(ctx, perms, id) {
   const d = await mustDoc(ctx, id);
   needRow(perms, 'student_document.delete', d.hostel_id);
   if (d.status === 'verified') throw unprocessable('A verified document cannot be deleted');
+  await assertNoDependents(ctx, 'student_document', id);
   await destroyRow(ctx, StudentDocument, id, 'Not found');
   await audit(ctx, 'delete', 'student_document', id);
   return { deleted: true };

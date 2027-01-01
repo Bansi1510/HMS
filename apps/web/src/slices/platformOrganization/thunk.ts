@@ -12,6 +12,13 @@ export const fetchPlatformOrgOptions = apiThunk('platformOrganization/fetchOptio
 export const fetchPlatformOrganization = apiThunk('platformOrganization/fetchOne', (id: string) =>
   platformOrganizationService.get(id),
 );
+export const createPlatformOrganization = apiThunk('platformOrganization/create', (body: Q) =>
+  platformOrganizationService.create(body),
+);
+export const updatePlatformOrganization = apiThunk(
+  'platformOrganization/update',
+  (a: { id: string; body: Q }) => platformOrganizationService.update(a.id, a.body),
+);
 export const fetchPlatformMembers = apiThunk('platformOrganization/fetchMembers', (id: string) =>
   platformOrganizationService.members(id),
 );

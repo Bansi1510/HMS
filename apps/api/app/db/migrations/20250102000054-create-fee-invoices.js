@@ -32,20 +32,41 @@ module.exports = {
             ['status', ['open', 'partial', 'paid', 'cancelled']],
             { fields: ['total'], where: { total: { [Op.gt]: 0 } } },
             { fields: ['paid_amount'], where: { paid_amount: { [Op.gte]: 0 } } },
-            { fields: ['paid_amount', 'total'], where: { paid_amount: { [Op.lte]: literal('total') } } },
+            {
+              fields: ['paid_amount', 'total'],
+              where: { paid_amount: { [Op.lte]: literal('total') } },
+            },
           ],
           fks: [fk('student_id', 'students'), fk('hostel_id', 'hostels')],
         },
       );
-      await h.index(qi, tx, 'fee_invoices', 'fee_invoices_no_uq', ['organization_id', 'invoice_no'], {
-        unique: true,
-      });
+      await h.index(
+        qi,
+        tx,
+        'fee_invoices',
+        'fee_invoices_no_uq',
+        ['organization_id', 'invoice_no'],
+        {
+          unique: true,
+        },
+      );
       // one live rent invoice per student per month (makes monthly generation idempotent)
-      await h.index(qi, tx, 'fee_invoices', 'fee_invoices_rent_period_uq', ['organization_id', 'student_id', 'period'], {
-        unique: true,
-        where: { kind: 'rent', status: { [Op.ne]: 'cancelled' } },
-      });
-      await h.index(qi, tx, 'fee_invoices', 'fee_invoices_student_idx', ['organization_id', 'student_id', 'status']);
+      await h.index(
+        qi,
+        tx,
+        'fee_invoices',
+        'fee_invoices_rent_period_uq',
+        ['organization_id', 'student_id', 'period'],
+        {
+          unique: true,
+          where: { kind: 'rent', status: { [Op.ne]: 'cancelled' } },
+        },
+      );
+      await h.index(qi, tx, 'fee_invoices', 'fee_invoices_student_idx', [
+        'organization_id',
+        'student_id',
+        'status',
+      ]);
       await h.index(qi, tx, 'fee_invoices', 'fee_invoices_list_idx', [
         'organization_id',
         'hostel_id',
